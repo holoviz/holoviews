@@ -392,7 +392,7 @@ options.HeatMap = Options(
     ymarks_linewidth=3,
     linewidths=0,
 )
-options.HeatMap = Options("plot", show_values=True)
+options.HeatMap = Options("plot", show_values=False)
 options.RGB = Options("style", interpolation="nearest")
 # Composites
 options.Layout = Options("plot", sublabel_format="{Alpha}")
