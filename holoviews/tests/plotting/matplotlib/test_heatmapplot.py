@@ -45,3 +45,17 @@ class TestHeatMapPlot(TestMPLPlot):
             expected = np.array([1, np.inf, np.inf, 2])
         masked = np.ma.array(expected, mask=np.logical_not(np.isfinite(expected)))
         np.testing.assert_equal(array, masked)
+
+    def test_heatmap_no_values_by_default(self):
+        # By default the Matplotlib backend should not annotate each cell,
+        # matching the Bokeh backend default (see GH issue #5108).
+        hmap = hv.HeatMap([("A", 1, 1), ("B", 2, 2)])
+        plot = mpl_renderer.get_plot(hmap)
+        assert "annotations" not in plot.handles
+
+    def test_heatmap_values_when_enabled(self):
+        # Explicitly enabling show_values still annotates each cell.
+        hmap = hv.HeatMap([("A", 1, 1), ("B", 2, 2)]).opts(show_values=True)
+        plot = mpl_renderer.get_plot(hmap)
+        annotations = plot.handles["annotations"]
+        assert len(annotations) == 4
