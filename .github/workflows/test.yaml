@@ -235,7 +235,7 @@ jobs:
         run: |
           python -c "import holoviews as hv, holoviews.operation.datashader; hv.extension('bokeh', 'matplotlib', 'plotly')"
       - name: Run import benchmarks
-        uses: CodSpeedHQ/action@v5.6.0
+        uses: CodSpeedHQ/action@v5.8.0
         with:
           mode: simulation
           config: scripts/codspeed.yml
