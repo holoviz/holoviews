@@ -1513,6 +1513,10 @@ class ProgressIndicator(param.Parameterized):
         doc="The label of the current progress bar.",
     )
 
+    def __init__(self, **params):
+        deprecated("1.25.0", f"{type(self).__module__}.{type(self).__qualname__}")
+        super().__init__(**params)
+
     def __call__(self, completion):
         raise NotImplementedError
 
@@ -1680,7 +1684,7 @@ def get_spec(obj):
     return (obj.__class__.__name__, obj.group, obj.label)
 
 
-def is_dataframe(data):
+def is_dataframe(data) -> TypeIs[pd.DataFrame | dd.DataFrame]:
     """Checks whether the supplied data is of DataFrame type."""
     types = []
     if bool(pd):
@@ -1690,7 +1694,7 @@ def is_dataframe(data):
     return isinstance(data, tuple(types))
 
 
-def is_series(data):
+def is_series(data) -> TypeIs[pd.Series | dd.Series]:
     """Checks whether the supplied data is of Series type."""
     types = []
     if bool(pd):
@@ -1700,11 +1704,11 @@ def is_series(data):
     return isinstance(data, tuple(types))
 
 
-def is_dask_array(data) -> bool:
-    return da and isinstance(data, da.Array)
+def is_dask_array(data) -> TypeIs[da.Array]:
+    return bool(da) and isinstance(data, da.Array)
 
 
-def is_cupy_array(data) -> bool:
+def is_cupy_array(data) -> TypeIs[cp.ndarray]:
     return bool(cp) and isinstance(data, cp.ndarray)
 
 
@@ -2335,7 +2339,7 @@ def parse_datetime_selection(sel):
     return sel
 
 
-def dt_to_int(value, time_unit="us"):
+def dt_to_int(value, time_unit="us") -> int:
     """Converts a datetime type to an integer with the supplied time unit."""
     if bool(pd) and isinstance(value, pd.Period):
         value = value.to_timestamp()
@@ -2345,7 +2349,7 @@ def dt_to_int(value, time_unit="us"):
         except Exception:
             value = np.datetime64(value.to_pydatetime())
     if isinstance(value, cftime_types):
-        return cftime_to_timestamp(value, time_unit)
+        return int(cftime_to_timestamp(value, time_unit))
 
     # Handle datetime64 separately
     if isinstance(value, np.datetime64):
