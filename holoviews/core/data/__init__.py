@@ -675,9 +675,6 @@ class Dataset(Element, metaclass=PipelineMeta):
         """
         from ...util.transform import dim
 
-        dimensions = self.dimensions()
-        ndims = len(dimensions)
-        sel_dims = (*dimensions, "selection_mask")
         if isinstance(selection_expr, Mapping):
             if selection:
                 raise ValueError("""\
@@ -686,7 +683,7 @@ class Dataset(Element, metaclass=PipelineMeta):
             selection = {
                 self.get_dimension(dim, strict=True).name: v
                 for dim, v in selection_expr.items()
-                if dim in sel_dims or (isinstance(dim, int) and dim < ndims)
+                if self.get_dimension(dim) is not None
             }
             selection_expr = None
         elif selection_expr is not None and not isinstance(selection_expr, dim):
@@ -698,7 +695,7 @@ class Dataset(Element, metaclass=PipelineMeta):
             selection = {
                 dim: sel
                 for dim, sel in selection.items()
-                if dim in sel_dims or (isinstance(dim, int) and dim < ndims)
+                if dim == "selection_mask" or self.get_dimension(dim) is not None
             }
 
         if selection_specs is not None and not isinstance(selection_specs, (list, tuple)):
