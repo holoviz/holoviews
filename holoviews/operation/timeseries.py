@@ -72,7 +72,8 @@ class rolling(Operation, RollingBase):
 
     def _process_layer(self, element, key=None):
         xdim = element.kdims[0].name
-        df = PandasInterface.as_dframe(element)
+        dims = [d.name for d in element.dimensions()]
+        df = PandasInterface.as_dframe(element)[dims]
         df = df.set_index(xdim).rolling(win_type=self.p.window_type, **self._roll_kwargs())
         method = _PANDAS_FUNC_LOOKUP.get(self.p.function)
         if self.p.window_type is not None:
@@ -127,7 +128,8 @@ class resample(Operation):
     )
 
     def _process_layer(self, element, key=None):
-        df = PandasInterface.as_dframe(element)
+        dims = [d.name for d in element.dimensions()]
+        df = PandasInterface.as_dframe(element)[dims]
         xdim = element.kdims[0].name
         resample_kwargs = {"rule": self.p.rule, "label": self.p.label, "closed": self.p.closed}
         df = df.set_index(xdim).resample(**resample_kwargs)
