@@ -24,6 +24,7 @@ from bokeh.models import (
     EqHistColorMapper,
     GlyphRenderer,
     Legend,
+    LegendItem,
     Plot,
     Range,
     Renderer,
@@ -3564,6 +3565,66 @@ class OverlayPlot(GenericOverlayPlot, LegendPlot):
     def _is_batched(self):
         return super()._is_batched and not self.subcoordinate_y
 
+    def _expand_field_legend_item(self, item, field_name):
+        """Expand a field-based LegendItem spanning multiple data sources.
+
+        Bokeh's field-based LegendItem assumes all renderers share the same
+        ColumnDataSource row layout. When overlaid categorical elements use
+        different ColumnDataSources, expand into per-category LegendItems
+        pointing to a matching (renderer, index) pair.
+        """
+        valid_renderers = [
+            r
+            for r in item.renderers
+            if (r.visible or "hv_legend" in r.tags)
+            and getattr(r, "data_source", None) is not None
+            and field_name in r.data_source.data
+        ]
+        if len({r.data_source for r in valid_renderers}) <= 1:
+            return [item]
+
+        factors = []
+        for r in valid_renderers:
+            glyph = getattr(r, "glyph", None)
+            if glyph is None:
+                continue
+            for attr in ("fill_color", "line_color", "hatch_color"):
+                spec = getattr(glyph, attr, None)
+                transform = (
+                    spec.get("transform")
+                    if isinstance(spec, dict)
+                    else getattr(spec, "transform", None)
+                )
+                if isinstance(transform, CategoricalColorMapper) and transform.factors:
+                    for factor in transform.factors:
+                        if factor not in factors:
+                            factors.append(factor)
+                    break
+
+        cat_to_renderer_idx = {}
+        for r in valid_renderers:
+            seen_in_r = set()
+            for idx, val in enumerate(r.data_source.data[field_name]):
+                cat = str(val)
+                if cat not in seen_in_r:
+                    seen_in_r.add(cat)
+                    cat_to_renderer_idx[cat] = (r, idx)
+
+        if not cat_to_renderer_idx:
+            return [item]
+
+        ordered_cats = [f for f in factors if f in cat_to_renderer_idx]
+        for cat in cat_to_renderer_idx:
+            if cat not in ordered_cats:
+                ordered_cats.append(cat)
+
+        expanded = []
+        for cat in ordered_cats:
+            r, idx = cat_to_renderer_idx[cat]
+            label_text = self.legend_labels.get(cat, cat) if self.legend_labels else cat
+            expanded.append(LegendItem(label={"value": label_text}, renderers=[r], index=idx))
+        return expanded
+
     def _process_legend(self, overlay):
         plot = self.handles["plot"]
         subplots = self.traverse(lambda x: x, [lambda x: x is not self])
@@ -3618,6 +3679,7 @@ class OverlayPlot(GenericOverlayPlot, LegendPlot):
         if "legend_items" not in self.handles:
             self.handles["legend_items"] = []
         legend_items = self.handles["legend_items"]
+        prev_expanded = set(self.handles.get("_expanded_legend_items", ()))
         legend_labels = {
             tuple(sorted(property_to_dict(i.label).items()))
             if isinstance(property_to_dict(i.label), dict)
@@ -3625,6 +3687,8 @@ class OverlayPlot(GenericOverlayPlot, LegendPlot):
             for i in legend_items
         }
         for item in legend.items:
+            if item in prev_expanded:
+                continue
             item_label = property_to_dict(item.label)
             label = (
                 tuple(sorted(item_label.items())) if isinstance(item_label, dict) else item_label
@@ -3660,17 +3724,36 @@ class OverlayPlot(GenericOverlayPlot, LegendPlot):
                 item.label = {"value": self.legend_labels.get(label, label)}
             renderers += item.renderers
             filtered.append(item)
-        legend.items[:] = list(util.unique_iterator(filtered))
+
+        display_items = []
+        expanded_groups = []
+        new_expanded = []
+        for item in util.unique_iterator(filtered):
+            item_label = property_to_dict(item.label)
+            if isinstance(item_label, dict) and "field" in item_label:
+                expanded = self._expand_field_legend_item(item, item_label["field"])
+                if expanded != [item]:
+                    new_expanded.extend(expanded)
+                    expanded_groups.append(expanded)
+                    display_items.extend(expanded)
+                    continue
+            display_items.append(item)
+            expanded_groups.append([item])
+        self.handles["_expanded_legend_items"] = new_expanded
+        legend.items[:] = list(util.unique_iterator(display_items))
 
         if self.multiple_legends:
             remove_legend(plot, legend)
             properties = legend.properties_with_values(include_defaults=False)
             legend_group = []
-            for item in legend.items:
-                if not isinstance(item.label, dict) or "value" in item.label:
-                    legend_group.append(item)
-                    continue
-                new_legend = Legend(**dict(properties, items=[item]))
+            for group_items in expanded_groups:
+                if len(group_items) == 1:
+                    item = group_items[0]
+                    item_label = property_to_dict(item.label)
+                    if not isinstance(item_label, dict) or "value" in item_label:
+                        legend_group.append(item)
+                        continue
+                new_legend = Legend(**dict(properties, items=group_items))
                 new_legend.location = self.legend_offset
                 plot.add_layout(new_legend, pos)
             if legend_group:
