@@ -110,3 +110,48 @@ class TimeseriesOperationTests:
         outliers = rolling_outlier_std(curve, rolling_window=2, sigma=1)
         expected = hv.Scatter([(pd.Timestamp("2016-01-05"), 10)])
         assert_element_equal(outliers, expected)
+
+    @pytest.mark.parametrize("dynamic", [False, True])
+    def test_roll_object_groupby(self, dynamic):
+        df = pd.DataFrame(
+            {
+                "time": self.dates,
+                "air": np.array(self.values, dtype=float),
+                "year": pd.Series(["Jan 2016"] * len(self.dates), dtype=object),
+            }
+        )
+        grouped = hv.Dataset(df, ["time", "year"], "air").to(
+            hv.Curve, "time", "air", groupby="year", dynamic=dynamic
+        )
+        rolled = rolling(grouped, rolling_window=2)
+        expected = hv.Curve((self.dates, [np.nan, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5]), "time", "air")
+        assert_element_equal(rolled["Jan 2016"], expected)
+
+    def test_roll_dataframe_with_extra_non_numeric_column(self):
+        df = pd.DataFrame(
+            {
+                "time": self.dates,
+                "air": np.array(self.values, dtype=float),
+                "label": [f"day-{i}" for i in range(len(self.dates))],
+            }
+        )
+        curve = hv.Curve(df, "time", "air")
+        rolled = rolling(curve, rolling_window=2, min_periods=1, center=False)
+        expected = hv.Curve((self.dates, [1.0, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5]), "time", "air")
+        assert_element_equal(rolled, expected)
+
+    def test_resample_object_groupby(self):
+        df = pd.DataFrame(
+            {
+                "time": self.dates,
+                "air": np.array(self.values, dtype=float),
+                "year": pd.Series(["Jan 2016"] * len(self.dates), dtype=object),
+            }
+        )
+        grouped = hv.Dataset(df, ["time", "year"], "air").to(
+            hv.Curve, "time", "air", groupby="year"
+        )
+        resampled = resample(grouped, rule="W")
+        dates = list(map(pd.Timestamp, ["2016-01-03", "2016-01-10"]))
+        expected = hv.Curve((dates, [2.0, 5.5]), "time", "air")
+        assert_element_equal(resampled["Jan 2016"], expected)
