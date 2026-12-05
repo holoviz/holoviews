@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from itertools import chain
+from itertools import chain, product
 
 import matplotlib as mpl
 import numpy as np
@@ -322,8 +322,13 @@ class MPLPlot(DimensionedPlot):
 
         """
         figure = self.state or self.initialize_plot()
+        frames = self.keys
+        if self.dynamic and self.dimensions and all(d.values for d in self.dimensions):
+            frames = list(product(*(d.values for d in self.dimensions)))
+        if start or stop is not None:
+            frames = frames[start:stop]
         anim = animation.FuncAnimation(
-            figure, self.update_frame, frames=self.keys, interval=1000.0 / fps
+            figure, self.update_frame, frames=frames, interval=1000.0 / fps
         )
         # Close the figure handle
         if self._close_figures:
