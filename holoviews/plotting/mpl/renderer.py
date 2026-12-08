@@ -34,6 +34,7 @@ ANIMATION_OPTS = {
 
 _MPL_BACKENDS_ALLOWLIST = [
     "agg",
+    "inline",
     "module://ipykernel.pylab.backend_inline",
     "module://matplotlib_inline.backend_inline",
 ]
