@@ -1662,3 +1662,235 @@ class TestExprSelectionStream:
                 (hv.dim("x") >= 1) & (hv.dim("x") <= 3)
             )
             assert expr_stream.bbox == {"x": (1, 3)}
+
+
+class TestSelection1DMask:
+    def setup_method(self):
+        self.mask = np.array([True, False, True, True, False])
+
+    def test_mask_event_computes_index_when_read(self):
+        stream = Selection1D()
+        stream.event(mask=self.mask)
+        assert stream._index_from_mask
+        assert stream.index == [0, 2, 3]
+        assert not stream._index_from_mask
+        assert_data_equal(stream.mask, self.mask)
+
+    def test_mask_constructor(self):
+        stream = Selection1D(mask=self.mask)
+        assert stream.index == [0, 2, 3]
+
+    def test_index_event_clears_mask(self):
+        stream = Selection1D()
+        stream.event(mask=self.mask)
+        stream.event(index=[1])
+        assert stream.index == [1]
+        assert stream.mask is None
+
+    def test_mask_event_replaces_index(self):
+        stream = Selection1D()
+        stream.event(index=[1])
+        stream.event(mask=self.mask)
+        assert stream.index == [0, 2, 3]
+
+    def test_mask_none_event_clears_selection(self):
+        stream = Selection1D()
+        stream.event(mask=self.mask)
+        stream.event(mask=None)
+        assert stream.index == []
+        assert stream.mask is None
+
+    def test_reset_clears_mask(self):
+        stream = Selection1D()
+        stream.event(mask=self.mask)
+        stream.reset()
+        assert stream.index == []
+        assert stream.mask is None
+
+    def test_invalid_mask(self):
+        stream = Selection1D()
+        with pytest.raises(ValueError, match="1D boolean array"):
+            stream.event(mask=np.array([0, 1]))
+
+    def test_contents_computes_index(self):
+        stream = Selection1D()
+        stream.event(mask=self.mask)
+        contents = stream.contents
+        assert contents["index"] == [0, 2, 3]
+        assert_data_equal(contents["mask"], self.mask)
+
+    def test_renamed_mask(self):
+        stream = Selection1D(rename={"index": "rows", "mask": "row_mask"})
+        received = {}
+        stream.add_subscriber(lambda row_mask: received.update(row_mask=row_mask))
+        stream.event(mask=self.mask)
+        assert_data_equal(received["row_mask"], self.mask)
+        assert stream._index_from_mask
+
+    def test_subscriber_taking_index(self):
+        stream = Selection1D()
+        received = {}
+        stream.add_subscriber(lambda index: received.update(index=index))
+        stream.event(mask=self.mask)
+        assert received == {"index": [0, 2, 3]}
+
+    def test_subscriber_taking_mask_does_not_compute_index(self):
+        stream = Selection1D()
+        received = {}
+        stream.add_subscriber(lambda mask: received.update(mask=mask))
+        stream.event(mask=self.mask)
+        assert_data_equal(received["mask"], self.mask)
+        assert stream._index_from_mask
+
+    def test_subscriber_taking_kwargs(self):
+        stream = Selection1D()
+        received = {}
+        stream.add_subscriber(lambda **kwargs: received.update(kwargs))
+        stream.event(mask=self.mask)
+        assert received["index"] == [0, 2, 3]
+        assert_data_equal(received["mask"], self.mask)
+
+    def test_index_subscriber_with_index_event(self):
+        stream = Selection1D()
+        received = {}
+        stream.add_subscriber(lambda index: received.update(index=index))
+        stream.event(index=[0, 1])
+        assert received == {"index": [0, 1]}
+
+    def test_dynamicmap_callback_taking_index(self):
+        stream = Selection1D()
+        dmap = hv.DynamicMap(lambda index: hv.Points(([0] * len(index), index)), streams=[stream])
+        stream.event(mask=self.mask)
+        assert dmap[()].dimension_values(1).tolist() == [0, 2, 3]
+
+    def test_dynamicmap_callback_taking_mask(self):
+        stream = Selection1D()
+        received = []
+
+        def callback(mask):
+            received.append(mask)
+            return hv.Points([])
+
+        dmap = hv.DynamicMap(callback, streams=[stream])
+        stream.event(mask=self.mask)
+        dmap[()]
+        assert_data_equal(received[-1], self.mask)
+        assert stream._index_from_mask
+
+    def test_dynamicmap_callback_taking_index_and_mask(self):
+        stream = Selection1D()
+        received = []
+
+        def callback(index, mask):
+            received.append((index, mask))
+            return hv.Points([])
+
+        dmap = hv.DynamicMap(callback, streams=[stream])
+        stream.event(index=[1])
+        dmap[()]
+        assert received[-1] == ([1], None)
+        stream.event(mask=self.mask)
+        dmap[()]
+        assert received[-1][0] == [0, 2, 3]
+
+    def test_dynamicmap_callback_without_selection_parameters(self):
+        with pytest.raises(KeyError, match="missing keywords"):
+            hv.DynamicMap(lambda x: hv.Points([]), streams=[Selection1D()])
+
+    def test_dynamicmap_memoizes_on_mask(self):
+        stream = Selection1D()
+        calls = []
+
+        def callback(mask):
+            calls.append(mask)
+            return hv.Points([])
+
+        dmap = hv.DynamicMap(callback, streams=[stream])
+        stream.event(mask=self.mask)
+        dmap[()]
+        dmap[()]
+        assert len(calls) == 1
+        stream.event(mask=~self.mask)
+        dmap[()]
+        assert len(calls) == 2
+        assert_data_equal(calls[-1], ~self.mask)
+
+    def test_dynamicmap_callback_taking_kwargs(self):
+        stream = Selection1D()
+        received = []
+
+        def callback(**kwargs):
+            received.append(kwargs)
+            return hv.Points([])
+
+        dmap = hv.DynamicMap(callback, streams=[stream])
+        stream.event(mask=self.mask)
+        dmap[()]
+        assert received[-1]["index"] == [0, 2, 3]
+        assert_data_equal(received[-1]["mask"], self.mask)
+
+    def test_apply_function_taking_index(self):
+        stream = Selection1D()
+        points = hv.Points(np.arange(10).reshape(5, 2))
+        selected = points.apply(lambda el, index: el.iloc[index], streams=[stream])
+        stream.event(mask=self.mask)
+        assert len(selected[()]) == 3
+
+    def test_apply_function_taking_mask(self):
+        stream = Selection1D()
+        points = hv.Points(np.arange(10).reshape(5, 2))
+        selected = points.apply(
+            lambda el, mask: el if mask is None else el.iloc[np.flatnonzero(mask)],
+            streams=[stream],
+        )
+        stream.event(mask=self.mask)
+        assert len(selected[()]) == 3
+        assert stream._index_from_mask
+
+    def test_plot_refresh_does_not_compute_index(self):
+        stream = Selection1D()
+        received = []
+
+        def callback(mask):
+            received.append(mask)
+            return hv.Points([])
+
+        dmap = hv.DynamicMap(callback, streams=[stream])
+        hv.renderer("bokeh").get_plot(dmap)
+        stream.event(mask=self.mask)
+        assert_data_equal(received[-1], self.mask)
+        assert stream._index_from_mask
+
+    def test_selection_expr_with_mask(self):
+        hv.extension("bokeh")
+        points = hv.Points(
+            pd.DataFrame({"x": [0, 1, 2, 3, 4], "y": [0, 1, 2, 3, 4], "cat": list("abcab")}),
+            vdims=["cat"],
+        )
+        expr_stream = SelectionExpr(points, index_cols=["cat"])
+        selection1d = expr_stream.input_streams[2]
+        assert isinstance(selection1d, Selection1D)
+
+        selection1d.event(index=[1, 2])
+        index_expr = repr(expr_stream.selection_expr)
+        selection1d.event(mask=np.array([False, True, True, False, False]))
+        assert repr(expr_stream.selection_expr) == index_expr
+        assert selection1d._index_from_mask
+
+    def test_mask_event_does_not_build_index_list(self):
+        import tracemalloc
+
+        n = 10_000_000
+        mask = np.ones(n, dtype=bool)
+        stream = Selection1D()
+        received = []
+        stream.add_subscriber(lambda mask: received.append(mask.sum()))
+        tracemalloc.start()
+        try:
+            stream.event(mask=mask)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        assert received == [n]
+        # The index as a list of ints would take hundreds of MB
+        assert peak < 2 * mask.nbytes

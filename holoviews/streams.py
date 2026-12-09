@@ -53,6 +53,51 @@ class _SkipTrigger:
     pass
 
 
+class _Lazy:
+    """Placeholder for an optional stream value, see Stream._optional_parameters."""
+
+    __slots__ = ("compute",)
+
+    def __init__(self, compute):
+        self.compute = compute
+
+
+def _resolve(value):
+    return value.compute() if isinstance(value, _Lazy) else value
+
+
+def _callback_kwargs(callback, kwargs):
+    """Select and compute the stream values a callback receives.
+
+    Optional stream values are only passed to callbacks that name them
+    or accept ``**kwargs``, so adding an optional parameter to a stream
+    does not break existing callbacks, and they are only computed when
+    they are passed. Callbacks marked with ``_receives_lazy_values`` get
+    the placeholders as they are.
+    """
+    if not any(isinstance(v, _Lazy) for v in kwargs.values()):
+        return kwargs
+    if getattr(callback, "_receives_lazy_values", False):
+        return kwargs
+    try:
+        spec = util.argspec(callback)
+    except (TypeError, ValueError):
+        spec = None
+    if spec is None or spec.keywords:
+        return {k: _resolve(v) for k, v in kwargs.items()}
+    return {
+        k: _resolve(v) for k, v in kwargs.items() if k in spec.args or not isinstance(v, _Lazy)
+    }
+
+
+def _receives_lazy_values(fn):
+    """Mark a callback that does not read optional stream values, or
+    resolves them itself, so they are passed to it uncomputed.
+    """
+    fn._receives_lazy_values = True
+    return fn
+
+
 class _StreamRegistry(weakref.WeakKeyDictionary):
     """Weak index from a source object to the streams sourced from it.
 
@@ -177,6 +222,10 @@ class Stream(param.Parameterized):
     # e.g. Stream._callbacks['bokeh'][Stream] = Callback
     _callbacks = defaultdict(dict)
 
+    # Parameters a callback or subscriber does not have to accept; they
+    # are only passed (and read) for the ones that name them or take **kwargs.
+    _optional_parameters: t.ClassVar[tuple[str, ...]] = ()
+
     @classmethod
     def define(cls, name, **kwargs):
         """Utility to quickly and easily declare Stream classes. Designed
@@ -228,7 +277,7 @@ class Stream(param.Parameterized):
 
         """
         # Union of stream contents
-        items = [stream.contents.items() for stream in set(streams)]
+        items = [stream._lazy_contents.items() for stream in set(streams)]
         union = [kv for kvs in items for kv in kvs]
         klist = [k for k, _ in union]
         key_clashes = []
@@ -258,9 +307,10 @@ class Stream(param.Parameterized):
 
         with triggering_streams(streams):
             errors = []
+            kwargs = dict(union)
             for subscriber in subscribers:
                 try:
-                    subscriber(**dict(union))
+                    subscriber(**_callback_kwargs(subscriber, kwargs))
                 except Exception as e:
                     errors.append(e)
 
@@ -502,11 +552,42 @@ class Stream(param.Parameterized):
     @property
     def contents(self):
         filtered = {k: v for k, v in self.param.values().items() if k != "name"}
+        return self._apply_rename(filtered)
+
+    def _apply_rename(self, values):
         return {
             self._rename.get(k, k): v
-            for (k, v) in filtered.items()
+            for (k, v) in values.items()
             if self._rename.get(k, True) is not None
         }
+
+    @property
+    def _lazy_contents(self):
+        """The contents with optional parameters as _Lazy placeholders,
+        used when dispatching to callbacks, which only compute the values
+        they receive.
+        """
+        if not self._optional_parameters:
+            return self.contents
+        values = {
+            k: _Lazy(partial(getattr, self, k))
+            if k in self._optional_parameters
+            else getattr(self, k)
+            for k in self.param
+            if k != "name"
+        }
+        return self._apply_rename(values)
+
+    @property
+    def _optional_contents(self):
+        """Names of the optional parameters in the contents, see
+        _optional_parameters.
+        """
+        return [
+            self._rename.get(k, k)
+            for k in self._optional_parameters
+            if self._rename.get(k, True) is not None
+        ]
 
     @property
     def hashkey(self):
@@ -1040,6 +1121,7 @@ class Derived(Stream):
     def _register_stream(self, stream):
         i = len(self.input_streams)
 
+        @_receives_lazy_values
         def perform_update(stream_index=i, **kwargs):
             if stream_index in self._updating:
                 return
@@ -1235,7 +1317,12 @@ class SelectionExpr(Derived):
                 and not uses_selection1d_standalone
             ):
                 return
-        return super().transform()
+        # Elements select from a Selection1D mask without computing its index
+        stream_values = [
+            {"mask": s.mask} if isinstance(s, Selection1D) and s.mask is not None else s.contents
+            for s in self.input_streams
+        ]
+        return self.transform_function(stream_values, self.constants)
 
     @classmethod
     def transform_function(cls, stream_values, constants):
@@ -1879,14 +1966,95 @@ class BoundsY(LinkedStream):
     )
 
 
-class Selection1D(LinkedStream):
-    """A stream representing a 1D selection of objects by their index."""
+class _MaskIndex(param.List):
+    """List parameter computed from the owner's mask when first read."""
 
-    index = param.List(
+    def __get__(self, obj, objtype):
+        if obj is not None and obj.__dict__.get("_index_from_mask"):
+            obj._index_from_mask = False
+            index = np.flatnonzero(obj.mask).tolist()
+            with util.disable_constant(obj), param.discard_events(obj):
+                obj.param.update(index=index)
+        return super().__get__(obj, objtype)
+
+
+class Selection1D(LinkedStream):
+    """A stream representing a 1D selection of objects by their index.
+
+    A selection may be given either as a list of ``index`` values or as a
+    boolean ``mask`` over the rows. When only a mask is given, ``index``
+    is computed from it the first time it is read and kept until the next
+    event, so callbacks that only accept ``mask`` never build the list.
+    A mask is not derived from an index since the stream does not know
+    the number of rows; ``mask`` is None for index selections.
+    """
+
+    index = _MaskIndex(
         default=[],
         constant=True,
         doc="Indices into a 1D datastructure.",
     )
+
+    mask = param.Array(
+        default=None,
+        allow_None=True,
+        constant=True,
+        doc="""
+        Boolean mask over the rows of a 1D datastructure, or None when
+        the selection is given as an index.""",
+    )
+
+    _optional_parameters = ("index", "mask")
+
+    _index_from_mask = False
+
+    def __init__(self, **params):
+        mask = params.get("mask")
+        if mask is not None:
+            params["mask"] = mask = self._validate_mask(mask)
+        super().__init__(**params)
+        self._index_from_mask = mask is not None and "index" not in params
+
+    @staticmethod
+    def _validate_mask(mask):
+        mask = np.asarray(mask)
+        if mask.ndim != 1 or mask.dtype != bool:
+            raise ValueError(
+                f"Selection1D mask must be a 1D boolean array, got a {mask.ndim}D "
+                f"{mask.dtype} array."
+            )
+        return mask
+
+    def _set_stream_parameters(self, **kwargs):
+        if not kwargs:
+            return
+        pending = self._index_from_mask
+        if "mask" in kwargs:
+            mask = kwargs["mask"]
+            if mask is None:
+                kwargs.setdefault("index", [])
+            else:
+                kwargs["mask"] = self._validate_mask(mask)
+            # Without an index the stored one goes stale and is recomputed when read
+            pending = mask is not None and "index" not in kwargs
+        elif "index" in kwargs:
+            kwargs["mask"] = None
+            pending = False
+        # param reads all current values while updating
+        self._index_from_mask = False
+        super()._set_stream_parameters(**kwargs)
+        self._index_from_mask = pending
+
+    def reset(self):
+        self._index_from_mask = False
+        super().reset()
+
+    @property
+    def hashkey(self):
+        # A mask determines the index, which is slower to hash or not computed yet
+        if self.mask is None:
+            return self._apply_rename({"index": self.index, "mask": None})
+        return self._apply_rename({"mask": self.mask})
 
 
 class PlotReset(LinkedStream):
