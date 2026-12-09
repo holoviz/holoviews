@@ -1750,6 +1750,23 @@ class TestSelection1DMask:
         assert received["index"] == [0, 2, 3]
         assert_data_equal(received["mask"], self.mask)
 
+    def test_param_watcher_on_index_sees_mask_events(self):
+        stream = Selection1D()
+        received = []
+        stream.param.watch(lambda event: received.append(event.new), "index")
+        stream.event(mask=self.mask)
+        stream.event(mask=~self.mask)
+        assert received == [[0, 2, 3], [1, 4]]
+        assert not stream._index_from_mask
+
+    def test_param_watcher_on_mask_does_not_compute_index(self):
+        stream = Selection1D()
+        received = []
+        stream.param.watch(lambda event: received.append(event.new), "mask")
+        stream.event(mask=self.mask)
+        assert_data_equal(received[-1], self.mask)
+        assert stream._index_from_mask
+
     def test_index_subscriber_with_index_event(self):
         stream = Selection1D()
         received = {}

@@ -2037,6 +2037,10 @@ class Selection1D(LinkedStream):
                 kwargs["mask"] = self._validate_mask(mask)
             # Without an index the stored one goes stale and is recomputed when read
             pending = mask is not None and "index" not in kwargs
+            # param watchers on index (pn.bind, param.depends) must still see the selection
+            if pending and self.param.watchers.get("index"):
+                kwargs["index"] = np.flatnonzero(kwargs["mask"]).tolist()
+                pending = False
         elif "index" in kwargs:
             kwargs["mask"] = None
             pending = False
