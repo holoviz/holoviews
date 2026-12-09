@@ -1969,7 +1969,7 @@ class BoundsY(LinkedStream):
 class _MaskIndex(param.List):
     """List parameter computed from the owner's mask when first read."""
 
-    def __get__(self, obj, objtype):
+    def __get__(self, obj, objtype=None):
         if obj is not None and obj.__dict__.get("_index_from_mask"):
             obj._index_from_mask = False
             index = np.flatnonzero(obj.mask).tolist()
