@@ -86,6 +86,48 @@ class BokehRendererTest:
         self.renderer.components(plot, "html")
         assert plot.state.outline_line_color == "#444444"
 
+    @pytest.mark.parametrize("key", ["Plot", "Figure", "figure"])
+    def test_render_applies_theme_plot_and_title_attrs(self, key):
+        from bokeh.document import Document
+
+        theme = Theme(
+            json={
+                "attrs": {
+                    key: {
+                        "background_fill_color": "#112233",
+                        "border_fill_color": "#223344",
+                        "outline_line_color": "#445566",
+                        "outline_line_alpha": 0.5,
+                    },
+                    "Title": {"text_color": "#abcdef"},
+                }
+            }
+        )
+        self.renderer.theme = theme
+        fig = self.renderer.get_plot_state(hv.Curve([1, 2, 3]).opts(title="Themed"))
+        assert fig.background_fill_color == "#112233"
+        assert fig.border_fill_color == "#223344"
+        assert fig.outline_line_color == "#445566"
+        assert fig.outline_line_alpha == 0.5
+        assert fig.title.text_color == "#abcdef"
+
+        # Attaching to a new Document with default theme preserves rendered theme colors
+        doc = Document()
+        doc.add_root(fig)
+        assert fig.background_fill_color == "#112233"
+        assert fig.border_fill_color == "#223344"
+
+    def test_render_theme_respects_explicit_bgcolor_and_show_frame(self):
+        self.renderer.theme = "dark_minimal"
+        themed = self.renderer.get_plot_state(hv.Curve([1, 2, 3]))
+        assert themed.background_fill_color != "#ffffff"
+
+        overridden = self.renderer.get_plot_state(
+            hv.Curve([1, 2, 3]).opts(bgcolor="red", show_frame=False)
+        )
+        assert overridden.background_fill_color == "red"
+        assert overridden.outline_line_alpha == 0
+
     @pytest.mark.skipif(sys.platform == "linux", reason="2025-03: Flaky test on Linux")
     def test_render_to_png(self):
         pytest.importorskip("selenium")
