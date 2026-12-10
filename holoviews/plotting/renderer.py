@@ -37,7 +37,6 @@ from ..core import AdjointLayout, DynamicMap, HoloMap, Layout
 from ..core.data import disable_pipeline
 from ..core.io import Exporter
 from ..core.options import Compositor, SkipRendering, Store, StoreOptions
-from ..core.util import unbound_dimensions
 from ..core.util.dependencies import _no_import_version
 from ..streams import Stream
 from . import Plot
@@ -347,16 +346,7 @@ class Renderer(Exporter):
         dynamic = any(isinstance(m, DynamicMap) for m in holomaps)
 
         if fmt in ["auto", None]:
-            if any(
-                len(o) > 1
-                or (
-                    isinstance(o, DynamicMap)
-                    and unbound_dimensions(
-                        o.streams, o.kdims, no_duplicates=not o.positional_stream_args
-                    )
-                )
-                for o in holomaps
-            ):
+            if any(len(o) > 1 or isinstance(o, DynamicMap) for o in holomaps):
                 fmt = holomap_formats[0] if self.holomap in ["auto", None] else self.holomap
             else:
                 fmt = fig_formats[0] if self.fig == "auto" else self.fig
@@ -364,7 +354,7 @@ class Renderer(Exporter):
         if fmt in self.widgets:
             plot = self.get_widget(obj, fmt)
             fmt = "html"
-        elif dynamic or (self._render_with_panel and fmt == "html"):
+        elif (dynamic or self._render_with_panel) and fmt == "html":
             plot = HoloViewsPane(obj, center=self.center, backend=self.backend, renderer=self)
         else:
             plot = self.get_plot(obj, renderer=self, **kwargs)
