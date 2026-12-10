@@ -1210,6 +1210,35 @@ class TestColorbarPlot(LoggingComparison, TestBokehPlot):
         colorbar = plot.handles["colorbar"]
         assert colorbar.title == ""
 
+    def test_colorbar_label_dynamic_clabel_update(self):
+        def make_img(label):
+            return hv.Image(np.arange(16).reshape(4, 4)).opts(colorbar=True, clabel=label)
+
+        dmap = hv.DynamicMap(make_img, kdims=["label"]).redim.values(label=["first", "second", ""])
+        plot = bokeh_renderer.get_plot(dmap)
+        colorbar = plot.handles["colorbar"]
+        assert colorbar.title == "first"
+
+        plot.update(("second",))
+        assert colorbar.title == "second"
+
+        plot.update(("",))
+        assert colorbar.title == ""
+
+    def test_colorbar_label_dynamic_vdim_update(self):
+        def make_img(vname):
+            return hv.Image(
+                np.arange(16).reshape(4, 4), vdims=[hv.Dimension(vname, unit="K")]
+            ).opts(colorbar=True)
+
+        dmap = hv.DynamicMap(make_img, kdims=["vname"]).redim.values(vname=["Temp", "Pressure"])
+        plot = bokeh_renderer.get_plot(dmap)
+        colorbar = plot.handles["colorbar"]
+        assert colorbar.title == "Temp (K)"
+
+        plot.update(("Pressure",))
+        assert colorbar.title == "Pressure (K)"
+
     def test_cticks_int(self):
         img = hv.Image(np.array([[0, 1], [2, 3]])).opts(cticks=3, colorbar=True)
         plot = bokeh_renderer.get_plot(img)
