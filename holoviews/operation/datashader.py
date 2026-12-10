@@ -27,6 +27,7 @@ from ..core.data import (
     XArrayInterface,
     cuDFInterface,
 )
+from ..core.data.xarray import XARRAY_GE_2023_12_0
 from ..core.util import (
     cast_array_to_int64,
     cftime_to_timestamp,
@@ -1484,7 +1485,7 @@ class shade(LinkableOperation):
             # DataArray, either by selecting the singular value
             # dimension or by adding a z-dimension
             if not element.interface.packed(element):
-                array = array.to_array("z")
+                array = array.to_dataarray("z") if XARRAY_GE_2023_12_0 else array.to_array("z")
                 # If data is 3D then we have one extra constant dimension
                 if array.ndim > 3:
                     drop = set(array.dims) - {*main_dims, "z"}
