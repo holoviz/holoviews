@@ -18,6 +18,7 @@ from .interface import DataError, Interface
 from .util import finite_range
 
 XARRAY_VERSION = _no_import_version("xarray")
+XARRAY_GE_2023_12_0 = XARRAY_VERSION >= (2023, 12, 0)
 
 if t.TYPE_CHECKING:
     import xarray as xr

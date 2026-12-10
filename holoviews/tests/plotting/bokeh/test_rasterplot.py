@@ -6,6 +6,7 @@ import pytest
 from bokeh.models import CustomJSHover, HoverTool
 
 import holoviews as hv
+from holoviews.core.data.xarray import XARRAY_GE_2023_12_0
 from holoviews.plotting.bokeh.raster import ImageStackPlot
 from holoviews.plotting.bokeh.util import BOKEH_GE_3_4_0
 
@@ -311,10 +312,11 @@ class _ImageStackBase(TestRasterPlot):
         y = np.arange(self.ysize) + 5
         a, b, c = self.a, self.b, self.c
 
-        da = xr.Dataset(
+        ds = xr.Dataset(
             {"a": (["y", "x"], a), "b": (["y", "x"], b), "c": (["y", "x"], c)},
             coords={"x": x, "y": y},
-        ).to_array("level")
+        )
+        da = ds.to_dataarray("level") if XARRAY_GE_2023_12_0 else ds.to_array("level")
         img_stack = hv.ImageStack(da, vdims=["level"])
         plot = bokeh_renderer.get_plot(img_stack)
         source = plot.handles["source"]

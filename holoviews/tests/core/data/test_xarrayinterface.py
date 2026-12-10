@@ -8,6 +8,7 @@ import pytest
 
 import holoviews as hv
 from holoviews.core.data import XArrayInterface, concat
+from holoviews.core.data.xarray import XARRAY_GE_2023_12_0
 from holoviews.testing import assert_data_equal, assert_element_equal
 
 from ..._deps import da, da_skip, xr, xr_skip
@@ -339,8 +340,9 @@ class XArrayInterfaceTests(BaseGridInterfaceTests):
         ds = xr.Dataset(
             {"a": (["x", "y"], a), "b": (["x", "y"], b), "c": (["x", "y"], c)},
             coords={"x": x, "y": y},
-        ).to_array("level")
-        img_stack = hv.ImageStack(ds, vdims=["level"])
+        )
+        da = ds.to_dataarray("level") if XARRAY_GE_2023_12_0 else ds.to_array("level")
+        img_stack = hv.ImageStack(da, vdims=["level"])
         assert img_stack.interface is XArrayInterface
         assert img_stack.kdims == [hv.Dimension("x"), hv.Dimension("y")]
         assert img_stack.vdims == [hv.Dimension("a"), hv.Dimension("b"), hv.Dimension("c")]

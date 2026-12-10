@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 
 import holoviews as hv
+from holoviews.core.data.xarray import XARRAY_GE_2023_12_0
 from holoviews.core.util.dependencies import PANDAS_GE_3_0_0
 from holoviews.operation import apply_when
 from holoviews.streams import RangeXY, Tap
@@ -214,7 +215,10 @@ class DatashaderAggregateTests:
         )
         expected = hv.ImageStack(xrds, kdims=["x", "y"], vdims=["a", "b", "c"])
         actual = img.data
-        assert (expected.data.to_array("z").values == actual.T.values).all()
+        expected_da = (
+            expected.data.to_dataarray("z") if XARRAY_GE_2023_12_0 else expected.data.to_array("z")
+        )
+        assert (expected_da.values == actual.T.values).all()
 
     def test_aggregate_points_categorical_zero_range(self):
         points = hv.Points([(0.2, 0.3, "A"), (0.4, 0.7, "B"), (0, 0.99, "C")], vdims="z")
@@ -915,7 +919,10 @@ class DatashaderCatAggregateTests:
         )
         expected = hv.ImageStack(xrds, kdims=["x", "y"], vdims=["a", "b", "c"])
         actual = img.data
-        assert (expected.data.to_array("z").values == actual.T.values).all()
+        expected_da = (
+            expected.data.to_dataarray("z") if XARRAY_GE_2023_12_0 else expected.data.to_array("z")
+        )
+        assert (expected_da.values == actual.T.values).all()
 
     def test_aggregate_points_categorical_one_category(self):
         points = hv.Points([(0.2, 0.3, "A"), (0.4, 0.7, "A"), (0, 0.99, "A")], vdims="z")
@@ -934,7 +941,10 @@ class DatashaderCatAggregateTests:
         xrds = xr.DataArray(a, dims=("x", "y"), coords={"x": x, "y": y})
         expected = hv.ImageStack(xrds, kdims=["x", "y"], vdims=["a"])
         actual = img.data
-        assert (expected.data.to_array("z").values == actual.T.values).all()
+        expected_da = (
+            expected.data.to_dataarray("z") if XARRAY_GE_2023_12_0 else expected.data.to_array("z")
+        )
+        assert (expected_da.values == actual.T.values).all()
 
     def test_aggregate_points_categorical_mean(self):
         points = hv.Points(
@@ -960,7 +970,10 @@ class DatashaderCatAggregateTests:
         )
         expected = hv.ImageStack(xrds, kdims=["x", "y"], vdims=["a", "b", "c"])
         actual = img.data
-        np.testing.assert_equal(expected.data.to_array("z").values, actual.T.values)
+        expected_da = (
+            expected.data.to_dataarray("z") if XARRAY_GE_2023_12_0 else expected.data.to_array("z")
+        )
+        np.testing.assert_equal(expected_da.values, actual.T.values)
 
 
 class DatashaderShadeTests:
