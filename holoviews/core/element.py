@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import typing as t
 from itertools import groupby
 
 import numpy as np
 import param
 
+from ..util.warnings import deprecated
 from .dimension import Dimensioned, ViewableElement, asdim
 from .layout import Composable, Layout, NdLayout
 from .ndmapping import NdMapping
@@ -12,6 +14,9 @@ from .overlay import CompositeOverlay, NdOverlay, Overlayable
 from .spaces import GridSpace, HoloMap
 from .tree import AttrTree
 from .util import dtype_kind, get_param_values
+
+if t.TYPE_CHECKING:
+    from .data.interface import iloc as _iloc
 
 
 class Element(ViewableElement, Composable, Overlayable):
@@ -285,8 +290,10 @@ class Tabular(Element):
 
     __abstract = True
 
-    # Defined in Dataset
-    iloc: property
+    if t.TYPE_CHECKING:
+
+        @property
+        def iloc(self) -> _iloc: ...  # Defined in Dataset
 
     def __len__(self):
         # Defined in Dataset
@@ -461,6 +468,8 @@ class Collator(NdMapping):
         to be ignored can be supplied.
 
         """
+        if self.progress_bar is not None:
+            deprecated("1.25.0", "Collator.progress_bar")
         constant_dims = self.static_dimensions
         ndmapping = NdMapping(kdims=self.kdims)
 

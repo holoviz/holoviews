@@ -11,6 +11,7 @@ from ..core.accessors import Redim
 from ..core.operation import Operation
 from ..core.util import dtype_kind, is_dataframe, max_range, search_indices
 from ..core.util.dependencies import _import_with_error
+from ..util.warnings import _deprecated_kwarg
 from .geom import Points
 from .path import Path
 from .util import (
@@ -354,14 +355,15 @@ class Graph(Dataset, Element2D):
         else:
             return self.edgepaths.clone(split_path(self.edgepaths))
 
-    def range(self, dimension, data_range=True, dimension_range=True):
-        if self.nodes and dimension in self.nodes.dimensions():
-            node_range = self.nodes.range(dimension, data_range, dimension_range)
+    @_deprecated_kwarg("1.25.0", "dimension", "dim")
+    def range(self, dim, data_range=True, dimension_range=True):
+        if self.nodes and dim in self.nodes.dimensions():
+            node_range = self.nodes.range(dim, data_range, dimension_range)
             if self._edgepaths:
-                path_range = self._edgepaths.range(dimension, data_range, dimension_range)
+                path_range = self._edgepaths.range(dim, data_range, dimension_range)
                 return max_range([node_range, path_range])
             return node_range
-        return super().range(dimension, data_range, dimension_range)
+        return super().range(dim, data_range, dimension_range)
 
     def dimensions(self, selection="all", label=False):
         dimensions = super().dimensions(selection, label)
@@ -467,7 +469,7 @@ class Graph(Dataset, Element2D):
             node_info = dict(zip(node_columns[idx_dim], zip(*values, strict=True), strict=True))
         else:
             info_cols = []
-            node_info = None
+            node_info = {}
         node_columns = defaultdict(list)
 
         # Unpack node positions
@@ -684,7 +686,9 @@ class TriMesh(Graph):
         """Returns the EdgePaths by generating a triangle for each simplex."""
         return self._initialize_edgepaths()
 
-    def select(self, selection_expr=None, selection_specs=None, **selection):
+    def select(
+        self, selection_expr=None, selection_specs=None, selection_mode="nodes", **selection
+    ):
         """Allows selecting data by the slices, sets and scalar values
         along a particular dimension. The indices should be supplied as
         keywords mapping between the selected dimension and
@@ -698,7 +702,7 @@ class TriMesh(Graph):
         return super().select(
             selection_expr=selection_expr,
             selection_specs=selection_specs,
-            selection_mode="nodes",
+            selection_mode=selection_mode,
             **selection,
         )
 
