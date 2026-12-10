@@ -30,9 +30,19 @@ class SelectionIndexExpr(Dataset if t.TYPE_CHECKING else object):
     def _empty_region(self):
         return None
 
+    @staticmethod
+    def _selected_rows(kwargs):
+        """Row positions selected by a Selection1D event, from its mask
+        when it has one, else its index; None when there is neither.
+        """
+        mask = kwargs.get("mask")
+        if mask is not None:
+            return np.flatnonzero(mask)
+        return kwargs.get("index")
+
     def _get_index_selection(self, index, index_cols):
         self._index_skip = True
-        if not index:
+        if index is None or len(index) == 0:
             return None, None, None
         clone_vdims = [vdim.name for vdim in self.vdims if vdim.name not in index_cols]
         cols = clone_vdims + index_cols
@@ -54,7 +64,7 @@ class SelectionIndexExpr(Dataset if t.TYPE_CHECKING else object):
         return expr, None, None
 
     def _get_selection_expr_for_stream_value(self, **kwargs):
-        index = kwargs.get("index")
+        index = self._selected_rows(kwargs)
         index_cols = kwargs.get("index_cols")
         if index is None or index_cols is None:
             return None, None, None
@@ -333,19 +343,20 @@ class Selection2DExpr(SelectionIndexExpr):
         from .geom import Rectangles
         from .path import Path
 
+        index = self._selected_rows(kwargs)
         if (
             kwargs.get("bounds") is None
             and kwargs.get("x_selection") is None
             and kwargs.get("geometry") is None
-            and not kwargs.get("index")
+            and (index is None or len(index) == 0)
         ):
             return None, None, Rectangles([]) * Path([])
 
         index_cols = kwargs.get("index_cols")
 
         dims = self._get_selection_dims()
-        if kwargs.get("index") is not None and index_cols is not None:
-            expr, _, _ = self._get_index_selection(kwargs["index"], index_cols)
+        if index is not None and index_cols is not None:
+            expr, _, _ = self._get_index_selection(index, index_cols)
             return expr, None, self._empty_region()
         elif self._skip(**kwargs):
             return None
@@ -575,11 +586,11 @@ class SelectionBarsExpr(Selection1DExpr):
     _selection_uses_selection1d_without_index_cols = True
 
     def _get_selection_expr_for_stream_value(self, **kwargs):
-        index = kwargs.get("index")
+        index = self._selected_rows(kwargs)
         index_cols = kwargs.get("index_cols")
 
-        if "index" in kwargs and index_cols is None:
-            if not index:
+        if ("index" in kwargs or "mask" in kwargs) and index_cols is None:
+            if index is None or len(index) == 0:
                 return None, None, None
             kdim = self.kdims[0]
             cat_vals = self.dimension_values(kdim, expanded=False)

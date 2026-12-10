@@ -25,7 +25,14 @@ from ..core.operation import Operation, OperationCallable
 from ..core.options import Keywords, Options, options_policy
 from ..core.overlay import Overlay
 from ..operation.element import function
-from ..streams import Params, Stream, streams_list_from_dict
+from ..streams import (
+    Params,
+    Stream,
+    _callback_kwargs,
+    _receives_lazy_values,
+    _resolve,
+    streams_list_from_dict,
+)
 from .settings import OutputSettings, list_backends, list_formats
 
 Store.output_settings = OutputSettings
@@ -1097,12 +1104,12 @@ class Dynamic(param.ParameterizedFunction):
             util.is_param_method(self.p.operation)
             and util.get_method_owner(self.p.operation) is element
         ):
-            return self.p.operation(**kwargs)
+            return self.p.operation(**_callback_kwargs(self.p.operation, kwargs))
         elif isinstance(self.p.operation, Operation):
-            kwargs = {k: v for k, v in kwargs.items() if k in self.p.operation.param}
+            kwargs = {k: _resolve(v) for k, v in kwargs.items() if k in self.p.operation.param}
             return self.p.operation.process_element(element, key, **kwargs)
         else:
-            return self.p.operation(element, **kwargs)
+            return self.p.operation(element, **_callback_kwargs(self.p.operation, kwargs))
 
     def _dynamic_operation(self, map_obj):
         """Generate function to dynamically apply the operation.
@@ -1129,6 +1136,7 @@ class Dynamic(param.ParameterizedFunction):
                 processed._dataset = element.dataset
             return processed
 
+        @_receives_lazy_values
         def dynamic_operation(*key, **kwargs):
             key, obj = resolve(key, kwargs)
             return apply(obj, *key, **kwargs)

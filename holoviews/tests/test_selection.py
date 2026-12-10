@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import panel as pn
 import pytest
@@ -314,6 +315,29 @@ class TestLinkSelections:
             current_obj[()].RGB.II,
             dynspread(datashade(points.iloc[1:], cmap=lnk_sel.selected_cmap, alpha=255))[()],
         )
+
+    @pytest.mark.parametrize("use_mask", [False, True])
+    def test_points_index_cols_selection1d(self, use_mask):
+        data = pd.DataFrame({"x": [1, 2, 3, 4], "y": [0, 3, 2, 1], "cat": list("abca")})
+        points = hv.Points(data, vdims=["cat"])
+        lnk_sel = hv.link_selections.instance(index_cols=["cat"], unselected_color="#ff0000")
+        linked = lnk_sel(points)
+        linked[()]
+
+        selection1d = (
+            TestLinkSelections.get_value_with_key_type(lnk_sel._selection_expr_streams, hv.Points)
+            .input_streams[0]
+            .input_stream.input_streams[2]
+        )
+        assert isinstance(selection1d, hv.streams.Selection1D)
+        if use_mask:
+            selection1d.event(mask=np.array([True, False, False, False]))
+        else:
+            selection1d.event(index=[0])
+        _, selected, *_ = linked[()].values()
+
+        self.check_overlay_points_like(selected, lnk_sel, data[data.cat == "a"])
+        assert selection1d._index_from_mask == use_mask
 
     def test_points_selection_streaming(self):
         buffer = hv.streams.Buffer(self.data.iloc[:2], index=False)
