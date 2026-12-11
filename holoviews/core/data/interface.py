@@ -532,7 +532,7 @@ class Interface(param.Parameterized):
         boolean to indicate whether a scalar value has been indexed.
 
         """
-        selected = list(selection.keys())
+        selected = [dataset.get_dimension(d) for d in selection]
         all_scalar = all(
             (not isinstance(sel, (tuple, slice, set, list)) and not callable(sel))
             for sel in selection.values()

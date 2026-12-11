@@ -474,9 +474,9 @@ class Image(Selection2DExpr, Dataset, Raster, SheetCoordinateSystem):
             return self
 
         selection = {
-            self.get_dimension(k, strict=True).name: slice(*sel) if isinstance(sel, tuple) else sel
+            dim.name: slice(*sel) if isinstance(sel, tuple) else sel
             for k, sel in selection.items()
-            if k in self.kdims
+            if (dim := self.get_dimension(k)) is not None and dim in self.kdims
         }
         coords = tuple(
             selection[kd.name] if kd.name in selection else slice(None) for kd in self.kdims
