@@ -919,6 +919,10 @@ local_refs = pytest.mark.skipif(
     not _LOCAL_REFS, reason="param does not support local rx dependencies"
 )
 
+requires_redefine = pytest.mark.skipif(
+    not hasattr(param.rx(None).rx, "redefine"), reason="param does not support rx.redefine"
+)
+
 
 @local_refs
 def test_dynamic_rx_over_linked_stream_stays_linked():
@@ -964,7 +968,7 @@ def test_dynamic_bind_rx_memoization():
     assert calls == [2, 3]
 
 
-@local_refs
+@requires_redefine
 def test_param_refs_resubscribe_on_redefine():
     a = param.rx(1)
     expr = a + 1
@@ -972,16 +976,59 @@ def test_param_refs_resubscribe_on_redefine():
     events = []
     stream.add_subscriber(lambda **kw: events.append(kw["v"]))
     old = list(stream._watchers)
-    expr._notify_structure_change()
+    b = param.rx(10)
+    expr.rx.redefine(b + 1)
     assert stream._watchers
     assert all(w is not o for w, o in zip(stream._watchers, old, strict=True))
-    a.rx.value = 2
-    assert events == [3]
+    # The redefine itself fires the change trigger
+    assert events == [11]
+    b.rx.value = 20
+    assert events == [11, 21]
     stream.unwatch()
     assert not stream._watchers
     assert not stream._redefine_handles
-    expr._notify_structure_change()
+    expr.rx.redefine(a + 2)
     assert not stream._watchers
+
+
+@requires_redefine
+def test_dynamic_rx_redefined_to_linked_stream():
+    class P(param.Parameterized):
+        x = param.Number(default=1)
+
+    p = P()
+    pointer = PointerX(x=0)
+    expr = p.param.x.rx()
+    dmap = hv.DynamicMap(expr.rx.pipe(lambda v: hv.Curve([v])))
+    (stream,) = dmap.streams
+    assert not stream.linked
+    assert pointer.source is None
+
+    expr.rx.redefine(pointer.param.x.rx() * 2)
+
+    assert stream.linked
+    assert pointer.source is dmap
+    pointer.event(x=3)
+    assert_element_equal(dmap[()], hv.Curve([6]))
+    stream.unwatch()
+    assert not stream._redefine_handles
+
+
+@requires_redefine
+def test_dynamic_bind_rx_redefined_to_linked_stream():
+    a = param.rx(1)
+    expr = a + 1
+    pointer = PointerX(x=0)
+    dmap = hv.DynamicMap(param.bind(lambda v: hv.Curve([v]), expr))
+    (stream,) = dmap.streams
+    assert not stream.linked
+
+    expr.rx.redefine(pointer.param.x.rx() + 1)
+
+    assert stream.linked
+    assert pointer.source is dmap
+    pointer.event(x=4)
+    assert_element_equal(dmap[()], hv.Curve([5]))
 
 
 class TestStreamSubscribersAddandClear:

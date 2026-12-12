@@ -161,6 +161,7 @@ def _local_params_stream(ref):
     stream = Params(parameters=local, watch_only=True, linked=_is_linked(flat))
     # Linked streams upstream of the ref still need their source set.
     stream._upstream_parameters = flat
+    stream._track_redefine(ref, local)
     return stream
 
 
@@ -946,6 +947,7 @@ class Params(Stream):
         self._memoize_counter = 0
         self._events = []
         self._watchers = []
+        self._redefine_handles = []
         if watch:
             # Subscribe to parameters
             keyfn = lambda x: id(x.owner)
@@ -959,6 +961,42 @@ class Params(Stream):
         for watcher in self._watchers:
             watcher.inst.param.unwatch(watcher)
         self._watchers.clear()
+        for handle in self._redefine_handles:
+            handle.unregister()
+        self._redefine_handles.clear()
+
+    def _track_redefine(self, ref, local):
+        """Recompute ``linked`` and upstream sources when an rx node in
+        ``ref`` is redefined; the watched change triggers stay the same.
+        """
+        nodes = list(_iter_rx(ref))
+        # A bind exposes no rx node of its own, but its triggers point back
+        # to the nodes it reads.
+        for p in local:
+            node_ref = getattr(p.owner, "_rx_node", None)
+            node = node_ref() if node_ref is not None else None
+            if node is not None and all(node is not n for n in nodes):
+                nodes.append(node)
+        self._redefine_ref = ref
+        self._redefine_nodes = [weakref.ref(node) for node in nodes]
+        for node in nodes:
+            if hasattr(node.rx, "on_redefine"):
+                self._redefine_handles.append(node.rx.on_redefine(self._on_redefine))
+
+    def _on_redefine(self, node):
+        # A bind's own resolve_ref is fixed at bind time, so also read the
+        # current dependencies of the nodes it reads.
+        flat = list(param.parameterized.resolve_ref(self._redefine_ref))
+        for node_ref in self._redefine_nodes:
+            if (n := node_ref()) is not None:
+                flat += [p for p in n.rx.dependencies if p not in flat]
+        self._upstream_parameters = flat
+        self.linked = _is_linked(flat)
+        if self.source is None:
+            return
+        for p in flat:
+            if isinstance(p.owner, Stream) and p.owner.source is None:
+                p.owner.source = self.source
 
     @classmethod
     def from_params(cls, params, **kwargs):
