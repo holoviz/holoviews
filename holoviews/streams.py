@@ -6,6 +6,7 @@ server-side or in Javascript in the Jupyter notebook (client-side).
 
 from __future__ import annotations
 
+import inspect
 import typing as t
 import weakref
 from collections import defaultdict
@@ -115,6 +116,52 @@ def triggering_streams(streams):
     finally:
         for stream in streams:
             stream._triggering = False
+
+
+# param >= 2.5 can resolve an rx node to a private change trigger instead of
+# its flattened upstream parameters, so watchers need not rewatch on redefine.
+_LOCAL_REFS = "local" in inspect.signature(param.parameterized.resolve_ref).parameters
+
+
+def _resolve_local(ref, recursive=False):
+    """Return the parameters to watch for ``ref`` (local when supported)."""
+    if _LOCAL_REFS:
+        return param.parameterized.resolve_ref(ref, recursive=recursive, local=True)
+    return param.parameterized.resolve_ref(ref, recursive=recursive)
+
+
+def _is_linked(parameters):
+    return any(isinstance(p.owner, (LinkedStream, Params)) and p.owner.linked for p in parameters)
+
+
+def _iter_rx(ref, recursive=False):
+    """Yield the rx nodes in ``ref`` that may notify of a redefinition."""
+    if isinstance(ref, param.rx):
+        yield ref
+    elif recursive and isinstance(ref, (list, tuple, set)):
+        for v in ref:
+            yield from _iter_rx(v, recursive)
+    elif recursive and isinstance(ref, dict):
+        for kv in ref.items():
+            for v in kv:
+                yield from _iter_rx(v, recursive)
+
+
+def _local_params_stream(ref):
+    """Return a Params stream watching only the local change triggers of an
+    rx-backed ref, or None when they match the flattened dependencies.
+    """
+    if not _LOCAL_REFS:
+        return None
+    flat = param.parameterized.resolve_ref(ref)
+    local = _resolve_local(ref)
+    if not local or local == flat:
+        return None
+    # The values flow through the ref itself, the trigger only signals change.
+    stream = Params(parameters=local, watch_only=True, linked=_is_linked(flat))
+    # Linked streams upstream of the ref still need their source set.
+    stream._upstream_parameters = flat
+    return stream
 
 
 def streams_list_from_dict(streams):
@@ -304,6 +351,8 @@ class Stream(param.Parameterized):
                 if not hasattr(s, "_dinfo"):
                     continue
                 s = ParamMethod(s)
+            elif (local := _local_params_stream(s)) is not None:
+                s = local
             elif isinstance(s, FunctionType) and hasattr(s, "_dinfo"):
                 deps = s._dinfo
                 dep_params = list(deps["dependencies"]) + list(deps.get("kw", {}).values())
@@ -756,16 +805,35 @@ class ParamRefs(Stream):
     refs = param.Dict(doc="Dictionary of references", constant=True)
 
     def __init__(self, refs=None, watch=True, **params):
+        if "linked" not in params:
+            refs_ = refs or {}
+            recursive = params.get("recursive", False)
+            params["linked"] = any(
+                _is_linked(param.parameterized.resolve_ref(r, recursive=recursive))
+                for r in refs_.values()
+            )
         super().__init__(refs=refs or {}, **params)
         self._memoize_counter = 0
         self._watchers = []
+        self._redefine_handles = []
         if not watch:
             return
+        self._subscribe()
+        if _LOCAL_REFS:
+            for ref in self.refs.values():
+                for node in _iter_rx(ref, self.recursive):
+                    self._redefine_handles.append(node.rx.on_redefine(self._on_redefine))
 
-        # Collect all dependencies of the provided references
+    def _on_redefine(self, node):
+        for watcher in self._watchers:
+            watcher.inst.param.unwatch(watcher)
+        self._watchers.clear()
+        self._subscribe()
+
+    def _subscribe(self):
         parameters = []
         for ref in self.refs.values():
-            prefs = param.parameterized.resolve_ref(ref, recursive=self.recursive)
+            prefs = _resolve_local(ref, recursive=self.recursive)
             parameters += [p for p in prefs if p not in parameters]
 
         # Subscribe to parameters
@@ -780,6 +848,9 @@ class ParamRefs(Stream):
         for watcher in self._watchers:
             watcher.inst.param.unwatch(watcher)
         self._watchers.clear()
+        for handle in self._redefine_handles:
+            handle.unregister()
+        self._redefine_handles.clear()
 
     def _watcher(self, *events):
         try:

@@ -9,12 +9,13 @@ import param
 import pytest
 
 import holoviews as hv
-from holoviews.core.util.dependencies import PARAM_VERSION
 from holoviews.operation import histogram
 from holoviews.plotting.util import initialize_dynamic
 from holoviews.streams import (
+    _LOCAL_REFS,
     Buffer,
     LinkedStream,
+    ParamRefs,
     Params,
     PointerX,
     PointerXY,
@@ -908,13 +909,79 @@ def test_dynamic_rx():
     assert len(dmap.streams) == 1
     pstream = dmap.streams[0]
     assert isinstance(pstream, Params)
-    assert len(pstream.parameters) == (4 if PARAM_VERSION >= (2, 5, 0) else 2)
-    fn_param, freq_param, *_ = pstream.parameters
-    assert getattr(fn_param.owner, fn_param.name) == sine_array
-    assert getattr(freq_param.owner, freq_param.name) == 1
+    assert not pstream.linked
     assert_element_equal(dmap[()], hv.Curve(sine_array(0, 1)))
     freq.rx.value = 2
     assert_element_equal(dmap[()], hv.Curve(sine_array(0, 2)))
+
+
+local_refs = pytest.mark.skipif(
+    not _LOCAL_REFS, reason="param does not support local rx dependencies"
+)
+
+
+@local_refs
+def test_dynamic_rx_over_linked_stream_stays_linked():
+    pointer = PointerX(x=1)
+    expr = param.rx(lambda x: hv.Curve([x, x]))(pointer.param.x)
+    dmap = hv.DynamicMap(expr)
+    (stream,) = dmap.streams
+    assert stream.linked
+    assert pointer.source is dmap
+    assert_element_equal(dmap[()], hv.Curve([1, 1]))
+    pointer.event(x=3)
+    assert_element_equal(dmap[()], hv.Curve([3, 3]))
+
+
+@local_refs
+def test_dynamic_rx_watches_only_change_trigger():
+    a = param.rx(1)
+    expr = (a + 1).rx.pipe(lambda v: hv.Curve([v]))
+    dmap = hv.DynamicMap(expr)
+    (stream,) = dmap.streams
+    assert stream.parameters == param.parameterized.resolve_ref(expr, local=True)
+    assert len(stream.parameters) == 1
+    assert_element_equal(dmap[()], hv.Curve([2]))
+    a.rx.value = 5
+    assert_element_equal(dmap[()], hv.Curve([6]))
+
+
+def test_dynamic_bind_rx_memoization():
+    calls = []
+
+    def fn(v):
+        calls.append(v)
+        return hv.Curve([v])
+
+    a = param.rx(1)
+    dmap = hv.DynamicMap(param.bind(fn, a + 1))
+    dmap[()]
+    dmap[()]
+    assert calls == [2]
+    a.rx.value = 2
+    dmap[()]
+    dmap[()]
+    assert calls == [2, 3]
+
+
+@local_refs
+def test_param_refs_resubscribe_on_redefine():
+    a = param.rx(1)
+    expr = a + 1
+    stream = ParamRefs(refs={"v": expr})
+    events = []
+    stream.add_subscriber(lambda **kw: events.append(kw["v"]))
+    old = list(stream._watchers)
+    expr._notify_structure_change()
+    assert stream._watchers
+    assert all(w is not o for w, o in zip(stream._watchers, old, strict=True))
+    a.rx.value = 2
+    assert events == [3]
+    stream.unwatch()
+    assert not stream._watchers
+    assert not stream._redefine_handles
+    expr._notify_structure_change()
+    assert not stream._watchers
 
 
 class TestStreamSubscribersAddandClear:

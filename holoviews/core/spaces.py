@@ -951,7 +951,7 @@ class DynamicMap(HoloMap):
             if stream.source is None:
                 stream.source = self
             if isinstance(stream, Params):
-                for p in stream.parameters:
+                for p in getattr(stream, "_upstream_parameters", stream.parameters):
                     if isinstance(p.owner, Stream) and p.owner.source is None:
                         p.owner.source = self
 
