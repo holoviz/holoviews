@@ -969,7 +969,7 @@ def test_dynamic_bind_rx_memoization():
 
 
 @requires_redefine
-def test_param_refs_resubscribe_on_redefine():
+def test_param_refs_keep_watchers_on_redefine():
     a = param.rx(1)
     expr = a + 1
     stream = ParamRefs(refs={"v": expr})
@@ -978,8 +978,7 @@ def test_param_refs_resubscribe_on_redefine():
     old = list(stream._watchers)
     b = param.rx(10)
     expr.rx.redefine(b + 1)
-    assert stream._watchers
-    assert all(w is not o for w, o in zip(stream._watchers, old, strict=True))
+    assert stream._watchers == old
     # The redefine itself fires the change trigger
     assert events == [11]
     b.rx.value = 20
@@ -1029,6 +1028,30 @@ def test_dynamic_bind_rx_redefined_to_linked_stream():
     assert pointer.source is dmap
     pointer.event(x=4)
     assert_element_equal(dmap[()], hv.Curve([5]))
+
+
+@requires_redefine
+def test_param_refs_redefined_to_linked_stream():
+    expr = param.rx(1) + 1
+    pointer = PointerX(x=0)
+    stream = ParamRefs(refs={"v": expr})
+    assert not stream.linked
+    expr.rx.redefine(pointer.param.x.rx() + 1)
+    assert stream.linked
+
+
+@requires_redefine
+def test_bind_rx_redefine_untracked_without_rx_node(monkeypatch):
+    # Binds are only tracked through the trigger back-reference added in
+    # holoviz/param#1276, without it they keep their initial linked state.
+    monkeypatch.setattr(hv.streams, "_rx_node", lambda trigger: None)
+    expr = param.rx(1) + 1
+    pointer = PointerX(x=0)
+    dmap = hv.DynamicMap(param.bind(lambda v: hv.Curve([v]), expr))
+    (stream,) = dmap.streams
+    expr.rx.redefine(pointer.param.x.rx() + 1)
+    assert not stream.linked
+    assert pointer.source is None
 
 
 class TestStreamSubscribersAddandClear:
