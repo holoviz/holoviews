@@ -933,23 +933,32 @@ class BarPlot(BarsMixin, ColorbarPlot, LegendPlot):
 
     def _finalize_ticks(self, axis: Axes, element, xticks, yticks, zticks):
         """Apply ticks with appropriate offsets."""
-        alignments = None
+        group_labels = ()
         ticks = xticks or yticks
         if ticks is not None:
-            ticks, labels, alignments = zip(*sorted(ticks, key=lambda x: x[0]), strict=True)
+            ticks, labels, group_labels = zip(*sorted(ticks, key=lambda x: x[0]), strict=True)
             ticks = (list(ticks), list(labels))
         if xticks:
             xticks = ticks
         elif yticks:
             yticks = ticks
         super()._finalize_ticks(axis, element, xticks, yticks, zticks)
-        if alignments:
-            if xticks:
-                for t, y in zip(axis.get_xticklabels(), alignments, strict=False):
-                    t.set_y(y)
-            elif yticks:
-                for t, x in zip(axis.get_yticklabels(), alignments, strict=False):
-                    t.set_x(x)
+        if not any(group_labels):
+            return
+
+        tick_axis = axis.xaxis if xticks else axis.yaxis
+        major_ticks = tick_axis.get_major_ticks()
+        # Tick padding is in points, while rotated label extents are in pixels.
+        pad = 0
+        for tick, is_group in zip(major_ticks, group_labels, strict=True):
+            if not is_group:
+                label = tick.label1 if tick.label1.get_visible() else tick.label2
+                bounds = label.get_window_extent()
+                size = bounds.height if xticks else bounds.width
+                pad = max(pad, tick.get_pad() + size * 72 / axis.figure.dpi)
+        for tick, is_group in zip(major_ticks, group_labels, strict=True):
+            if is_group:
+                tick.set_pad(pad + 3)
 
     def _create_bars(self, axis, element, ranges, style):
         # Get values dimensions, and style information
@@ -1018,7 +1027,7 @@ class BarPlot(BarsMixin, ColorbarPlot, LegendPlot):
             if grp is not None:
                 grp_label = gdim.pprint_value(grp)
                 sel_key[gdim.name] = [grp]
-                yalign = -0.04 if cdim and self.multi_level else 0
+                is_group = cdim is not None and self.multi_level
                 goffset = width * (num_categories / 2 - 0.5)
                 if num_categories > 1:
                     # mini offset needed or else combines with non-continuous
@@ -1026,14 +1035,14 @@ class BarPlot(BarsMixin, ColorbarPlot, LegendPlot):
 
                 xpos = gidx + goffset if not continuous else xvals[gidx]
                 if not continuous:
-                    xticks.append(((xpos), grp_label, yalign))
+                    xticks.append((xpos, grp_label, is_group))
             for cidx, cat in enumerate(categories):
                 xpos = gidx + (cidx * width) if not continuous else xvals[gidx]
                 if cat is not None:
                     label = cdim.pprint_value(cat)
                     sel_key[cdim.name] = [cat]
                     if self.multi_level and not continuous:
-                        xticks.append((xpos, label, 0))
+                        xticks.append((xpos, label, False))
                 prev = 0
                 for stk in values.get("stack", [None]):
                     if stk is not None:
