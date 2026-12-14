@@ -602,20 +602,22 @@ class ImageStack(Image):
 
     def __init__(self, data, kdims=None, vdims=None, **params):
         _kdims = kdims or self.kdims
+        bounds = params.get("bounds")
         if isinstance(data, list) and len(data):
-            x = np.arange(data[0].shape[1])
-            y = np.arange(data[0].shape[0])
+            x, y = self._coords_from_bounds(bounds, data[0].shape[1], data[0].shape[0])
             data = (x, y, *data)
         elif isinstance(data, dict):
-            first = next(v for k, v in data.items() if k not in _kdims)
-            xdim, ydim = map(str, _kdims)
-            if xdim not in data:
-                data[xdim] = np.arange(first.shape[1])
-            if ydim not in data:
-                data[ydim] = np.arange(first.shape[0])
+            xdim, ydim = map(dimension_name, _kdims)
+            if xdim not in data or ydim not in data:
+                first = next(v for k, v in data.items() if k not in (xdim, ydim))
+                x, y = self._coords_from_bounds(bounds, first.shape[1], first.shape[0])
+                data = dict(data)
+                if xdim not in data:
+                    data[xdim] = x
+                if ydim not in data:
+                    data[ydim] = y
         elif isinstance(data, np.ndarray) and data.ndim == 3:
-            x = np.arange(data.shape[1])
-            y = np.arange(data.shape[0])
+            x, y = self._coords_from_bounds(bounds, data.shape[1], data.shape[0])
             arr = (data[:, :, n] for n in range(data.shape[2]))
             data = (x, y, *arr)
         elif (
@@ -631,8 +633,39 @@ class ImageStack(Image):
             if isinstance(data, tuple):
                 vdims = [Dimension(f"level_{i}") for i in range(len(data[2:]))]
             elif isinstance(data, dict):
-                vdims = [Dimension(key) for key in data.keys() if key not in _kdims]
+                kdim_names = {dimension_name(k) for k in _kdims}
+                vdims = [Dimension(key) for key in data.keys() if key not in kdim_names]
         super().__init__(data, kdims=kdims, vdims=vdims, **params)
+
+    def _coords_from_bounds(self, bounds, nx, ny):
+        """Derive pixel-center x and y coordinates for uncoordinated stack inputs."""
+        if bounds is None:
+            return np.arange(nx), np.arange(ny)
+        if np.isscalar(bounds):
+            left, bottom, right, top = BoundingBox(radius=bounds).lbrt()
+        elif isinstance(bounds, BoundingRegion):
+            left, bottom, right, top = bounds.lbrt()
+        elif isinstance(bounds, (tuple, list, np.ndarray)):
+            left, bottom, right, top = bounds
+        else:
+            return np.arange(nx), np.arange(ny)
+        return (
+            self._axis_coords(left, right, nx, self._time_unit),
+            self._axis_coords(bottom, top, ny, self._time_unit),
+        )
+
+    @staticmethod
+    def _axis_coords(start, end, length, time_unit):
+        is_date = isinstance(start, util.datetime_types) or isinstance(end, util.datetime_types)
+        if not (util.isfinite(start) and util.isfinite(end)):
+            return np.arange(length)
+        if start == end or length == 0:
+            dtype = f"datetime64[{time_unit}]" if is_date else "float"
+            return np.full((length,), start, dtype=dtype)
+        if is_date:
+            return util.date_range(start, end, length, time_unit)
+        step = float(end - start) / length
+        return np.linspace(start + (step / 2.0), end - (step / 2.0), length)
 
 
 class RGB(Image):
