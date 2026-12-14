@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import param
+
 import holoviews as hv
-from holoviews.annotators import PathAnnotator, PointAnnotator
+from holoviews.annotators import PathAnnotator, PointAnnotator, preprocess
 from holoviews.element.tiles import EsriStreet
 from holoviews.testing import assert_element_equal
 from holoviews.tests.plotting.bokeh.test_plot import TestBokehPlot
@@ -110,10 +112,6 @@ class TestPathAnnotator(TestBokehPlot):
 
 
 def test_preprocess_leaves_no_queued_watchers():
-    import param
-
-    from holoviews.annotators import preprocess
-
     class Obj(param.Parameterized):
         x = param.Integer(0)
         y = param.Integer(0)
