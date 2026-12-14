@@ -48,6 +48,7 @@ from ...core.util import (
     wrap_tuple_streams,
 )
 from ...selection import NoOpSelectionDisplay
+from ...streams import _receives_lazy_values
 from ..links import Link
 from ..plot import (
     CallbackPlot,
@@ -475,12 +476,13 @@ class CompositePlot(BokehPlot):
         streams change.
 
         """
-        streams = [s for s in self.streams if any(k in self.dimensions for k in s.contents)]
+        streams = [s for s in self.streams if any(k in self.dimensions for k in s._lazy_contents)]
         for s in streams:
             s.add_subscriber(self._stream_update, 1.05)
 
+    @_receives_lazy_values
     def _stream_update(self, **kwargs):
-        contents = [k for s in self.streams for k in s.contents]
+        contents = [k for s in self.streams for k in s._lazy_contents]
         key = tuple(
             None if d in contents else k
             for d, k in zip(self.dimensions, self.current_key, strict=False)
