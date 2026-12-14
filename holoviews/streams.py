@@ -121,6 +121,8 @@ def triggering_streams(streams):
 # param >= 2.5 can resolve an rx node to a private change trigger instead of
 # its flattened upstream parameters, so watchers need not rewatch on redefine.
 _LOCAL_REFS = "local" in inspect.signature(param.parameterized.resolve_ref).parameters
+# Typed loosely since released param lacks the feature-detected ``local`` argument.
+_resolve_ref: t.Callable[..., t.Any] = param.parameterized.resolve_ref
 
 
 def _resolve_both(ref, recursive=False):
@@ -130,7 +132,7 @@ def _resolve_both(ref, recursive=False):
     flat = param.parameterized.resolve_ref(ref, recursive=recursive)
     if not _LOCAL_REFS:
         return flat, flat
-    return param.parameterized.resolve_ref(ref, recursive=recursive, local=True), flat
+    return _resolve_ref(ref, recursive=recursive, local=True), flat
 
 
 def _rx_node(trigger):
@@ -809,6 +811,12 @@ class Buffer(Pipe):
 
 class _ParamWatcherMixin:
     """Shared watcher and rx redefine handle bookkeeping."""
+
+    _watchers: list[t.Any]
+    _redefine_handles: list[t.Any]
+
+    def _on_redefine(self, node):
+        raise NotImplementedError
 
     def _add_redefine_handle(self, node):
         self._redefine_handles.append(node.rx.on_redefine(self._on_redefine))
