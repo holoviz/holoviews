@@ -3135,6 +3135,17 @@ class ColorbarPlot(ElementPlot):
 
     _nonvectorized_styles = [*base_properties, "cmap", "palette"]
 
+    def _get_colorbar_title(self, prefix=""):
+        if self.clabel is not None:
+            return self.clabel
+        color_dim = self.handles.get(prefix + "color_dim")
+        if color_dim is not None:
+            if isinstance(color_dim, dim):
+                color_dim = color_dim.dimension
+            if hasattr(color_dim, "pprint_label"):
+                return color_dim.pprint_label
+        return None
+
     def _draw_colorbar(self, plot, color_mapper, prefix=""):
         if CategoricalColorMapper and isinstance(color_mapper, CategoricalColorMapper):
             return
@@ -3151,38 +3162,33 @@ class ColorbarPlot(ElementPlot):
         if any(isinstance(model, ColorBar) for model in getattr(plot, pos, [])):
             return
 
-        if self.clabel is not None:
-            self.colorbar_opts.update({"title": self.clabel})
-        else:
-            color_dim = self.handles.get(prefix + "color_dim")
-            if color_dim is not None:
-                if isinstance(color_dim, dim):
-                    color_dim = color_dim.dimension
-                if hasattr(color_dim, "pprint_label"):
-                    self.colorbar_opts.update({"title": color_dim.pprint_label})
+        colorbar_opts = dict(self.colorbar_opts)
+        title = self._get_colorbar_title(prefix)
+        if title is not None:
+            colorbar_opts["title"] = title
 
         if self.cformatter is not None:
-            self.colorbar_opts.update({"formatter": wrap_formatter(self.cformatter, "c")})
+            colorbar_opts["formatter"] = wrap_formatter(self.cformatter, "c")
 
         if self.cticks is not None:
-            self.colorbar_opts.update(get_ticker_axis_props(self.cticks))
+            colorbar_opts.update(get_ticker_axis_props(self.cticks))
 
         for tk in ["cticks", "ticks"]:
             ticksize = self._fontsize(tk, common=False).get("fontsize")
             if ticksize is not None:
-                self.colorbar_opts.update({"major_label_text_font_size": ticksize})
+                colorbar_opts["major_label_text_font_size"] = ticksize
                 break
 
         for lb in ["clabel", "labels"]:
             labelsize = self._fontsize(lb, common=False).get("fontsize")
             if labelsize is not None:
-                self.colorbar_opts.update({"title_text_font_size": labelsize})
+                colorbar_opts["title_text_font_size"] = labelsize
                 break
 
         opts = dict(
             cbar_opts["opts"], color_mapper=color_mapper, ticker=ticker, **self._colorbar_defaults
         )
-        color_bar = ColorBar(**dict(opts, **self.colorbar_opts))
+        color_bar = ColorBar(**dict(opts, **colorbar_opts))
 
         plot.add_layout(color_bar, pos)
         self.handles[prefix + "colorbar"] = color_bar
@@ -3297,6 +3303,8 @@ class ColorbarPlot(ElementPlot):
         colormapper, opts = self._get_cmapper_opts(low, high, factors, nan_colors)
 
         cmapper = self.handles.get(name)
+        prefix = name.replace("color_mapper", "")
+        self.handles[prefix + "color_dim"] = eldim
         if cmapper is not None:
             try:
                 palette_changed = bool(cmapper.palette != palette)
@@ -3310,8 +3318,6 @@ class ColorbarPlot(ElementPlot):
         else:
             cmapper = colormapper(palette=palette, **opts)
             self.handles[name] = cmapper
-            prefix = name.replace("color_mapper", "")
-            self.handles[prefix + "color_dim"] = eldim
         return cmapper
 
     def _get_cmapper_opts(self, low, high, factors, colors):
@@ -3368,6 +3374,16 @@ class ColorbarPlot(ElementPlot):
                     continue
                 self._draw_colorbar(plot, v, k.replace("color_mapper", ""))
         return ret
+
+    def _update_glyph(self, renderer, properties, mapping, glyph, source, data):
+        super()._update_glyph(renderer, properties, mapping, glyph, source, data)
+        if self.colorbar:
+            for k, colorbar in list(self.handles.items()):
+                if not k.endswith("colorbar"):
+                    continue
+                title = self._get_colorbar_title(k.removesuffix("colorbar"))
+                if title is not None and colorbar.title != title:
+                    colorbar.title = title
 
 
 class LegendPlot(ElementPlot):
