@@ -1325,20 +1325,31 @@ class ElementPlot(BokehPlot, GenericElementPlot):
             if aspect_props["aspect_ratio"] is None:
                 aspect_props["aspect_ratio"] = self.state.aspect_ratio
 
+        # Read plot theme attributes in Bokeh MRO order so standalone hv.render
+        # keeps theme styling even without an attached Document.
         plot_props = {
-            "align": self.align,
-            "margin": self.margin,
-            "max_width": self.max_width,
-            "max_height": self.max_height,
-            "min_width": self.min_width,
-            "min_height": self.min_height,
+            **theme_attr_json(self.renderer.theme, "Plot"),
+            **theme_attr_json(self.renderer.theme, "Figure"),
+            **theme_attr_json(self.renderer.theme, "figure"),
         }
+        plot_props.update(
+            {
+                "align": self.align,
+                "margin": self.margin,
+                "max_width": self.max_width,
+                "max_height": self.max_height,
+                "min_width": self.min_width,
+                "min_height": self.min_height,
+            }
+        )
         plot_props.update(aspect_props)
         if not self.drawn:
             plot_props.update(dimension_props)
 
         if self.bgcolor:
             plot_props["background_fill_color"] = self.bgcolor
+        if not self.show_frame:
+            plot_props["outline_line_alpha"] = 0
         if self.border is not None:
             for p in ["left", "right", "top", "bottom"]:
                 plot_props["min_border_" + p] = self.border
@@ -1387,7 +1398,8 @@ class ElementPlot(BokehPlot, GenericElementPlot):
             title = self._format_title(key, separator=" ")
         else:
             title = ""
-        opts = dict(text=title)
+        opts = dict(theme_attr_json(self.renderer.theme, "Title"))
+        opts["text"] = title
 
         # this will override theme if not set to the default 12pt
         title_font = self._fontsize("title").get("fontsize")
