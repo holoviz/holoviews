@@ -12,7 +12,7 @@ from panel.io import hold
 
 from ...core.data import XArrayInterface
 from ...core.util import cartesian_product, dimension_sanitizer, dtype_kind, isfinite
-from ...element import Raster
+from ...element import ImageStack, Raster
 from ...util.warnings import warn
 from ..util import categorical_legend
 from .chart import PointPlot
@@ -343,10 +343,16 @@ class RasterPlot(ServerHoverMixin, ColorbarPlot):
 class SyntheticLegendMixin(LegendPlot):
     def _init_glyphs(self, plot, element, ranges, source):
         super()._init_glyphs(plot, element, ranges, source)
-        if not ("holoviews.operation.datashader" in sys.modules and self.show_legend):
+        is_image_stack = isinstance(element, ImageStack)
+        if not self.show_legend or (
+            not is_image_stack and "holoviews.operation.datashader" not in sys.modules
+        ):
             return
         try:
-            cmap = self.lookup_options(element, "style").options.get("cmap")
+            if is_image_stack:
+                cmap = self.handles["color_mapper"].palette
+            else:
+                cmap = self.lookup_options(element, "style").options.get("cmap")
             legend = categorical_legend(
                 element,
                 backend=self.backend,

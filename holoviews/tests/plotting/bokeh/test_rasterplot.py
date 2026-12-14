@@ -507,6 +507,30 @@ class TestSyntheticLegendPlot(TestBokehPlot):
         mapper = plot.handles["synthetic_color_mapper"]
         assert mapper.palette == ["red", "red", "red"]
 
+    @pytest.mark.parametrize(
+        "cmap",
+        [
+            {"B": "#1f77b4", "A": "#d62728"},
+            {"B": (0, 255, 0), "A": (255, 0, 128)},
+            "Category10",
+        ],
+    )
+    def test_grouped_image_stack_legend_matches_raster_colors(self, cmap):
+        from holoviews.operation.datashader import rasterize
+
+        data = hv.Dataset(
+            [(0, 0, "A"), (1, 1, "A"), (0, 1, "B"), (1, 2, "B")],
+            kdims=["x", "y", "Label"],
+        )
+        points = data.to(hv.Points, kdims=["x", "y"], groupby="Label").overlay()
+        image = rasterize(points, aggregator=ds.by("Label"), dynamic=False, width=10, height=10)
+        plot = bokeh_renderer.get_plot(image.opts(show_legend=True, cmap=cmap))
+
+        mapper = plot.handles["synthetic_color_mapper"]
+        assert mapper.factors == ["A", "B"]
+        assert mapper.palette == plot.handles["color_mapper"].palette
+        assert plot.state.legend[0].items
+
     def test_rgb_legend(self):
         plot = bokeh_renderer.get_plot(self.rgb)
         mapper = plot.handles["synthetic_color_mapper"]

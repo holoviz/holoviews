@@ -37,7 +37,7 @@ from ..core.util import (
     wrap_tuple,
 )
 from ..core.util.dependencies import _no_import_version
-from ..element import Points
+from ..element import ImageStack, Points
 from ..streams import LinkedStream, Params
 from ..util.transform import dim
 
@@ -1498,10 +1498,7 @@ Sets1to3 = [
 
 
 class categorical_legend(Operation):
-    """Generates a Points element which contains information for generating
-    a legend by inspecting the pipeline of a datashaded RGB element.
-
-    """
+    """Generate the points for an ImageStack or datashaded RGB legend."""
 
     backend = param.String(doc="Backend to use for rendering the categorical legend.")
 
@@ -1514,6 +1511,13 @@ class categorical_legend(Operation):
     )
 
     def _process(self, element, key=None):
+        if isinstance(element, ImageStack):
+            categories = [dim.name for dim in element.vdims]
+            colors = self.p.cmap
+            if not isinstance(colors, dict):
+                colors = process_cmap(colors, ncolors=len(categories), categorical=True)
+            return self._legend_points(categories, colors)
+
         import datashader as ds
 
         from ..operation.datashader import datashade, rasterize, shade
@@ -1548,12 +1552,15 @@ class categorical_legend(Operation):
             colors = process_cmap(self.p.cmap, ncolors=len(cats), categorical=True)
         else:
             colors = shade_op.color_key or self.p.cmap
-        color_data = [(0, 0, cat) for cat in cats]
+        return self._legend_points(cats, colors)
+
+    def _legend_points(self, categories, colors):
+        color_data = [(0, 0, category) for category in categories]
         if isinstance(colors, list):
             ncolors = len(colors)
-            cat_colors = {cat: colors[i % ncolors] for i, cat in enumerate(cats)}
+            cat_colors = {cat: colors[i % ncolors] for i, cat in enumerate(categories)}
         else:
-            cat_colors = {cat: colors[cat] for cat in cats}
+            cat_colors = {cat: colors[cat] for cat in categories}
         cmap = {}
         for cat, color in cat_colors.items():
             if isinstance(color, tuple):
