@@ -212,7 +212,7 @@ class PointPlot(SizebarMixin, ColorbarPlot):
             self.param.update(
                 **{k: v for k, v in el_opts.items() if k not in OverlayPlot._propagate_options}
             )
-            style = self.lookup_options(element.last, "style")
+            style = self.lookup_options(el, "style")
             style = style.max_cycles(len(self.ordering))[zorder]
             eldata, elmapping, style = self.get_data(el, ranges, style)
             style = mpl_to_bokeh(style)
