@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import numpy as np
+import panel as pn
 import pytest
 
 import holoviews as hv
+from holoviews.core.options import CallbackError
 from holoviews.operation import operation
 from holoviews.plotting.util import (
     _get_min_distance_numpy,
@@ -12,13 +14,14 @@ from holoviews.plotting.util import (
     compute_overlayable_zorders,
     get_axis_padding,
     get_min_distance,
+    get_plot_frame,
     get_range,
     initialize_dynamic,
     mplcmap_to_palette,
     process_cmap,
     split_dmap_overlay,
 )
-from holoviews.streams import PointerX
+from holoviews.streams import Pipe, PointerX, Stream
 
 
 class TestOverlayableZorders:
@@ -712,3 +715,110 @@ class TestRangeUtilities:
         assert drange == (-0.5, 2.5)
         assert srange == (-1, 4)
         assert hrange == (-1, 3)
+
+
+class TestDynamicMapExceptionHandler:
+    def setup_method(self):
+        self.previous_backend = hv.Store.current_backend
+        hv.Store.current_backend = "bokeh"
+
+    def teardown_method(self):
+        hv.Store.current_backend = self.previous_backend
+
+    def test_get_plot_frame_forwards_exception_to_panel_handler(self):
+        errors = []
+        dmap = hv.DynamicMap(
+            lambda v: (_ for _ in ()).throw(ValueError("boom")),
+            kdims=["v"],
+        ).redim.values(v=[1])
+
+        with pn.config.set(exception_handler=errors.append):
+            result = get_plot_frame(dmap, {"v": 1})
+
+        assert result is None
+        assert len(errors) == 1
+        assert isinstance(errors[0], ValueError)
+        assert str(errors[0]) == "boom"
+
+    def test_get_plot_frame_no_handler_returns_none(self):
+        dmap = hv.DynamicMap(
+            lambda v: (_ for _ in ()).throw(ValueError("no handler")),
+            kdims=["v"],
+        ).redim.values(v=[1])
+
+        with pn.config.set(exception_handler=None):
+            assert get_plot_frame(dmap, {"v": 1}) is None
+
+    def test_dynamicmap_stream_and_param_bind_forward_to_exception_handler(self):
+        from bokeh.document import Document
+        from bokeh.io.doc import set_curdoc
+
+        errors = []
+        slider = pn.widgets.IntSlider(start=1, end=5, value=1)
+
+        def from_slider(value):
+            if value == 4:
+                raise ValueError("slider boom")
+            return hv.Points([(0, value)])
+
+        pipe = Pipe(data=[1, 2])
+
+        def from_pipe(data):
+            if data == "bad":
+                raise RuntimeError("pipe boom")
+            return hv.Curve(data)
+
+        dmap_bound = hv.DynamicMap(pn.bind(from_slider, value=slider))
+        dmap_pipe = hv.DynamicMap(from_pipe, streams=[pipe])
+        doc = Document()
+        set_curdoc(doc)
+
+        with pn.config.set(exception_handler=errors.append):
+            pn.pane.HoloViews(dmap_bound).get_root(doc)
+            pn.pane.HoloViews(dmap_pipe).get_root(doc)
+            slider.value = 4
+            pipe.send("bad")
+
+        assert len(errors) == 2
+        assert str(errors[0]) == "slider boom"
+        assert str(errors[1]) == "pipe boom"
+
+    def test_plot_refresh_locked_doc_wraps_next_tick_and_forwards(self, monkeypatch):
+        from unittest.mock import MagicMock
+
+        from bokeh.document import Document
+        from panel.io.state import state as panel_state
+
+        renderer = hv.renderer("bokeh").instance(mode="server")
+        stream = Stream.define("Custom", y=1)()
+        dmap = hv.DynamicMap(lambda y: hv.Curve([1, 2, y]), streams=[stream])
+        plot = renderer.get_plot(dmap, doc=Document())
+        scheduled = []
+        mock_doc = MagicMock()
+        mock_doc.add_next_tick_callback.side_effect = scheduled.append
+        plot.document = mock_doc
+        monkeypatch.setattr(panel_state, "_unblocked", lambda _doc: False)
+
+        plot.refresh()
+        assert len(scheduled) == 1
+        assert getattr(scheduled[0], "__wrapped__", None) == plot.refresh
+
+        def fail_refresh(_key):
+            raise CallbackError("callback boom")
+
+        monkeypatch.setattr(panel_state, "_unblocked", lambda _doc: True)
+        monkeypatch.setattr(plot, "_trigger_refresh", fail_refresh)
+
+        errors = []
+        with pn.config.set(exception_handler=errors.append):
+            scheduled[0]()
+
+        assert len(errors) == 1
+        assert isinstance(errors[0], CallbackError)
+        assert str(errors[0]) == "callback boom"
+
+        with (
+            pn.config.set(exception_handler=None),
+            pytest.raises(CallbackError, match="callback boom"),
+        ):
+            scheduled[0]()

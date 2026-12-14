@@ -321,8 +321,13 @@ def get_plot_frame(map_obj, key_map, cached=False):
             return None
         except (StopIteration, CallbackError) as e:
             raise e
-        except Exception:
+        except Exception as e:
             print(traceback.format_exc())
+            from panel.config import config
+            from panel.io.state import state
+
+            if config.exception_handler:
+                state._handle_exception(e)
             return None
 
 
