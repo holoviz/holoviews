@@ -107,3 +107,28 @@ class TestPathAnnotator(TestBokehPlot):
         assert_element_equal(annotator._vertex_table, expected)
         assert annotator._link.target is annotator._table
         assert annotator._vertex_link.target is annotator._vertex_table
+
+
+def test_preprocess_leaves_no_queued_watchers():
+    import param
+
+    from holoviews.annotators import preprocess
+
+    class Obj(param.Parameterized):
+        x = param.Integer(0)
+        y = param.Integer(0)
+
+    @preprocess
+    def set_x(self):
+        self.x = 1
+
+    obj = Obj()
+    calls = []
+    obj.param.watch(lambda *events: calls.append(len(events)), "x")
+    obj.param.watch(lambda *events: None, "y")
+
+    set_x(obj)
+    with param.parameterized.batch_call_watchers(obj):
+        obj.y = 5
+
+    assert calls == []
