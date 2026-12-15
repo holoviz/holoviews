@@ -172,7 +172,9 @@ class ResampleOperation2D(ResampleOperation1D):
         else:
             if x is None:
                 x_range = self.p.x_range or (-0.5, 0.5)
-            elif self.p.expand or not self.p.x_range:
+            elif self.p.expand or not (
+                self.p.x_range and all(isfinite(v) for v in self.p.x_range)
+            ):
                 if self.p.x_range and all(isfinite(v) for v in self.p.x_range):
                     x_range = self.p.x_range
                 else:
@@ -187,7 +189,9 @@ class ResampleOperation2D(ResampleOperation1D):
 
             if y is None and ndim == 2:
                 y_range = self.p.y_range or default or (-0.5, 0.5)
-            elif self.p.expand or not self.p.y_range:
+            elif self.p.expand or not (
+                self.p.y_range and all(isfinite(v) for v in self.p.y_range)
+            ):
                 if self.p.y_range and all(isfinite(v) for v in self.p.y_range):
                     y_range = self.p.y_range
                 elif default is None:
