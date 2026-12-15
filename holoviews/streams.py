@@ -902,7 +902,7 @@ class Params(Stream):
         self._events = []
         self._watchers = []
         self._watch_ref = _watch_ref
-        if watch and _watch_ref is not None:
+        if watch and _watch_ref is not None and hasattr(param.parameterized, "watch_ref"):
             self._watchers = param.parameterized.watch_ref(_watch_ref, self._watcher)
         elif watch:
             # Subscribe to parameters
