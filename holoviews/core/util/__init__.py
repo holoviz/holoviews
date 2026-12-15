@@ -1721,6 +1721,17 @@ def get_param_values(data):
     return params
 
 
+_reference_inputs = getattr(
+    param.parameterized, "reference_inputs", param.parameterized.resolve_ref
+)
+
+
+def _has_rx_inputs(obj):
+    return hasattr(param.parameterized, "watch_ref") and any(
+        isinstance(dep, param.rx) for dep in _reference_inputs(obj)
+    )
+
+
 def is_param_method(obj, has_deps=False) -> bool:
     """Whether the object is a method on a parameterized object.
 
@@ -1743,6 +1754,8 @@ def is_param_method(obj, has_deps=False) -> bool:
         get_method_owner(obj), param.Parameterized
     )
     if parameterized and has_deps:
+        if hasattr(param.parameterized, "watch_ref"):
+            return bool(_reference_inputs(obj))
         return bool(getattr(obj, "_dinfo", {}).get("dependencies"))
     return parameterized
 
@@ -1787,6 +1800,8 @@ def resolve_dependent_value(value):
     elif isinstance(value, param.Parameter) and isinstance(value.owner, param.Parameterized):
         value = getattr(value.owner, value.name)
     elif isinstance(value, FunctionType) and hasattr(value, "_dinfo"):
+        if _has_rx_inputs(value):
+            return param.parameterized.eval_function_with_deps(value)
         deps = value._dinfo
         args = (getattr(p.owner, p.name) for p in deps.get("dependencies", []))
         kwargs = {k: getattr(p.owner, p.name) for k, p in deps.get("kw", {}).items()}

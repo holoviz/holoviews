@@ -714,6 +714,53 @@ class TestParamMethodStream:
 
 
 @pytest.mark.usefixtures("bokeh_backend")
+@pytest.mark.parametrize("kind", ["callback", "apply", "refs", "method", "depends", "expression"])
+def test_dynamicmap_rx_subscriptions(kind):
+    slider = IntSlider(value=1)
+    cell = param.rx(slider.param.value) * 2
+    before = len(slider.param.watchers["value"]["value"])
+
+    def curve(value):
+        return hv.Curve([value])
+
+    if kind == "callback":
+        dmap = hv.DynamicMap(param.bind(curve, cell))
+    elif kind in ("depends", "expression", "method") and not hasattr(
+        param.parameterized, "watch_ref"
+    ):
+        pytest.skip("Requires Param's direct reference subscriptions")
+    elif kind == "depends":
+        dmap = hv.DynamicMap(param.depends(cell)(curve))
+    elif kind == "expression":
+        dmap = curve(0).apply(lambda obj, x: curve(x), x=cell)
+    elif kind == "apply":
+        dmap = curve(0).apply(lambda obj, x: curve(x), x=param.bind(abs, cell))
+    elif kind == "method":
+
+        class View(param.Parameterized):
+            @param.depends(cell)
+            def view(self):
+                return curve(cell.rx.value)
+
+        dmap = hv.DynamicMap(View().view)
+    else:
+        dmap = hv.DynamicMap(curve, streams={"value": cell})
+
+    assert dmap[()].dimension_values(1).tolist() == [2]
+    if hasattr(param.parameterized, "watch_ref"):
+        assert len(slider.param.watchers["value"]["value"]) == before
+        if kind != "refs":
+            assert slider.param.value in dmap.streams[0].parameters
+    calls = []
+    stream = dmap.streams[0]
+    stream.add_subscriber(lambda **kw: calls.append(dmap[()].dimension_values(1).tolist()))
+    slider.value = 3
+    assert calls == [[6]]
+    stream.unwatch()
+    slider.value = 4
+    assert calls == [[6]]
+
+
 def test_dynamicmap_partial_bind_and_streams():
     # Ref: https://github.com/holoviz/holoviews/issues/6008
 
