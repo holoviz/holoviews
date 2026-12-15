@@ -24,6 +24,7 @@ from holoviews.operation.element import (
     threshold,
     transform,
 )
+from holoviews.operation.resample import ResampleOperation2D
 from holoviews.testing import assert_element_equal
 
 from .._deps import (
@@ -1297,6 +1298,28 @@ class TestDendrogramOperation:
         (_, amain, _), *_ = self.get_childrens(dendro)
         data = amain.renderers[0].data_source.data
         assert list(data["zvalues"]) == list(map(int, data["data"]))
+
+
+def test_resample_operation_non_finite_range_with_datetime():
+    timestamps = pd.date_range("2024-01-01", periods=4, freq="D")
+    spikes = hv.Spikes(
+        pd.DataFrame({"timestamp": timestamps, "price": [10.0, 20.0, 30.0, 40.0]}),
+        ["timestamp"],
+        ["price"],
+    )
+    op = ResampleOperation2D.instance(
+        expand=False,
+        x_range=(np.nan, np.nan),
+        y_range=(np.nan, np.nan),
+    )
+
+    (x_range, y_range), _, _, (xtype, ytype) = op._get_sampling(
+        spikes, "timestamp", "price"
+    )
+    assert xtype == "datetime"
+    assert ytype == "numeric"
+    assert x_range[0] < x_range[1]
+    assert y_range == (10.0, 40.0)
 
 
 @pytest.mark.usefixtures("bokeh_backend")
