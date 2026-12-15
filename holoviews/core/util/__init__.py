@@ -1721,9 +1721,10 @@ def get_param_values(data):
     return params
 
 
-_reference_inputs = getattr(
-    param.parameterized, "reference_inputs", param.parameterized.resolve_ref
-)
+def _reference_inputs(reference, recursive=False):
+    if hasattr(param.parameterized, "watch_ref"):
+        return param.parameterized.resolve_ref(reference, recursive, flat=False)
+    return param.parameterized.resolve_ref(reference, recursive)
 
 
 def _has_rx_inputs(obj):
