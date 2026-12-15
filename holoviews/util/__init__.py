@@ -1072,6 +1072,8 @@ class Dynamic(param.ParameterizedFunction):
         for value in self.p.kwargs.values():
             if util.is_param_method(value, has_deps=True):
                 streams.append(value)
+            elif util._has_rx_inputs(value):
+                streams.append(Params(parameters=[], watch_only=True, _watch_ref=value))
             elif isinstance(value, FunctionType) and hasattr(value, "_dinfo"):
                 dependencies = list(value._dinfo.get("dependencies", []))
                 dependencies += list(value._dinfo.get("kw", {}).values())
