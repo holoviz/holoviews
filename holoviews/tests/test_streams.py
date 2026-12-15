@@ -713,7 +713,6 @@ class TestParamMethodStream:
         assert values_y == [{}]
 
 
-@pytest.mark.usefixtures("bokeh_backend")
 @pytest.mark.parametrize("kind", ["callback", "apply", "refs", "method", "depends", "expression"])
 def test_dynamicmap_rx_subscriptions(kind):
     slider = IntSlider(value=1)
@@ -761,6 +760,7 @@ def test_dynamicmap_rx_subscriptions(kind):
     assert calls == [[6]]
 
 
+@pytest.mark.usefixtures("bokeh_backend")
 def test_dynamicmap_partial_bind_and_streams():
     # Ref: https://github.com/holoviz/holoviews/issues/6008
 
