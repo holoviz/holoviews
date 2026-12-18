@@ -45,6 +45,20 @@ class BaseGridInterfaceTests(GriddedInterfaceTests, HomogeneousColumnTests, Inte
         ds = hv.Dataset([], ["x", "y"], ["z1", "z2", "z3"])
         assert all(ds.dimension_values(vd, flat=False).shape == (0, 0) for vd in ds.vdims)
 
+    def test_dataset_3d_empty_constructor(self):
+        ds = hv.Dataset([], ["x", "y", "z"], ["v"])
+        assert ds.interface.shape(ds, gridded=True) == (0, 0, 0)
+        assert ds.dimension_values("v", flat=False).shape == (0, 0, 0)
+
+    def test_dataset_3d_multi_vdim_empty_constructor(self):
+        ds = hv.Dataset([], ["x", "y", "z"], ["v1", "v2"])
+        assert ds.interface.shape(ds, gridded=True) == (0, 0, 0)
+        assert all(ds.dimension_values(vd, flat=False).shape == (0, 0, 0) for vd in ds.vdims)
+
+    def test_dataset_0d_empty_constructor_raises(self):
+        with pytest.raises(DataError):
+            hv.Dataset([], [], ["v"])
+
     def test_irregular_grid_data_values(self):
         nx, ny = 20, 5
         xs, ys = np.meshgrid(np.arange(nx) + 0.5, np.arange(ny) + 0.5)
