@@ -1083,7 +1083,6 @@ class BarPlot(BarsMixin, ColorbarPlot, LegendPlot):
         title = ""
         if sdim:
             title = sdim.pprint_label
-            ax_dims.append(sdim)
         elif cdim:
             title = cdim.pprint_label
             if self.multi_level:
