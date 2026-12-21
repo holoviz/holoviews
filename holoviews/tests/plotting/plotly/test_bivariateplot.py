@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
+import pytest
 
 import holoviews as hv
 from holoviews.testing import assert_data_equal
@@ -9,8 +11,13 @@ from .test_plot import TestPlotlyPlot
 
 
 class TestBivariatePlot(TestPlotlyPlot):
-    def test_bivariate_state(self):
-        bivariate = hv.Bivariate(([3, 2, 1], [0, 1, 2]))
+    @pytest.mark.parametrize(
+        "data",
+        [([3, 2, 1], [0, 1, 2]), pd.DataFrame({"x": [3, 2, 1], "y": [0, 1, 2]})],
+        ids=["tuple", "dataframe"],
+    )
+    def test_bivariate_state(self, data):
+        bivariate = hv.Bivariate(data)
         state = self._get_plot_state(bivariate)
         assert state["data"][0]["type"] == "histogram2dcontour"
         assert_data_equal(state["data"][0]["x"], np.array([3, 2, 1]))

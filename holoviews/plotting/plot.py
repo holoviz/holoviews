@@ -30,6 +30,7 @@ from ..core.overlay import CompositeOverlay, NdOverlay, Overlay
 from ..core.spaces import DynamicMap, HoloMap, get_nested_streams
 from ..core.util import dtype_kind, isfinite, stream_parameters, unique_iterator
 from ..element import Graph, Table
+from ..element.stats import StatisticsElement
 from ..selection import NoOpSelectionDisplay
 from ..streams import RangeX, RangeXY, RangeY, Stream
 from ..util.transform import dim
@@ -806,6 +807,8 @@ class DimensionedPlot(Plot):
                 if hasattr(el, "interface"):
                     if isinstance(el, Graph) and el_dim in el.nodes.dimensions():
                         dtype = el.nodes.interface.dtype(el.nodes, el_dim)
+                    elif isinstance(el, StatisticsElement) and el_dim in el.vdims:
+                        dtype = None
                     else:
                         dtype = el.interface.dtype(el, el_dim)
                 elif hasattr(el, "__len__") and len(el):
