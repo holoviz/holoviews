@@ -164,3 +164,77 @@ class TestQuadMesh:
         )
         assert_data_equal(trimesh.array(), simplices)
         assert_data_equal(trimesh.nodes.array([0, 1]), vertices)
+
+
+class TestImageStack:
+    def test_imagestack_3d_array_bounds(self):
+        arr = np.arange(24, dtype=float).reshape(3, 4, 2)
+        stack = hv.ImageStack(arr, bounds=(1, 2, 5, 8))
+        assert stack.bounds.lbrt() == (1, 2, 5, 8)
+        assert_data_equal(
+            stack.dimension_values(0, expanded=False), np.array([1.5, 2.5, 3.5, 4.5])
+        )
+        assert_data_equal(stack.dimension_values(1, expanded=False), np.array([3.0, 5.0, 7.0]))
+        assert_data_equal(stack.dimension_values("level_0", flat=False), arr[:, :, 0])
+        assert_data_equal(stack.dimension_values("level_1", flat=False), arr[:, :, 1])
+
+    def test_imagestack_bounds_slice_sample_and_clone(self):
+        arr = np.arange(24, dtype=float).reshape(3, 4, 2)
+        stack = hv.ImageStack(arr, bounds=(1, 2, 5, 8), vdims=["a", "b"])
+        cloned = stack.clone()
+        assert cloned.bounds.lbrt() == (1, 2, 5, 8)
+        assert cloned.vdims == [hv.Dimension("a"), hv.Dimension("b")]
+        sliced = stack[1.5:3.1, 2.5:6.5]
+        assert sliced.bounds.lbrt() == (1.0, 2.0, 3.0, 6.0)
+        assert_data_equal(sliced.dimension_values("a", flat=False), arr[:2, :2, 0])
+
+    def test_imagestack_list_bounds(self):
+        a = np.arange(12, dtype=float).reshape(3, 4)
+        b = a + 10
+        stack = hv.ImageStack([a, b], bounds=(0, 10, 8, 16))
+        assert stack.bounds.lbrt() == (0, 10, 8, 16)
+        assert_data_equal(
+            stack.dimension_values(0, expanded=False), np.array([1.0, 3.0, 5.0, 7.0])
+        )
+        assert_data_equal(stack.dimension_values(1, expanded=False), np.array([11.0, 13.0, 15.0]))
+        assert_data_equal(stack.dimension_values("level_0", flat=False), a)
+
+    def test_imagestack_dict_bounds(self):
+        a = np.arange(12, dtype=float).reshape(3, 4)
+        b = a + 10
+        raw = {"a": a, "b": b}
+        stack = hv.ImageStack(raw, bounds=(1, 2, 5, 8))
+        assert "x" not in raw
+        assert "y" not in raw
+        assert stack.bounds.lbrt() == (1, 2, 5, 8)
+        assert stack.vdims == [hv.Dimension("a"), hv.Dimension("b")]
+
+    def test_imagestack_dict_partial_coords_bounds(self):
+        x = np.array([1.5, 2.5, 3.5, 4.5])
+        a = np.arange(12, dtype=float).reshape(3, 4)
+        b = a + 10
+        raw = {"x": x, "a": a, "b": b}
+        stack = hv.ImageStack(raw, bounds=(1, 10, 5, 16))
+        assert "y" not in raw
+        assert stack.bounds.lbrt() == (1, 10, 5, 16)
+        assert_data_equal(stack.dimension_values(1, expanded=False), np.array([11.0, 13.0, 15.0]))
+
+    @pytest.mark.parametrize("bounds", [2, hv.BoundingBox(radius=2)])
+    def test_imagestack_scalar_and_bbox_bounds(self, bounds):
+        arr = np.zeros((4, 4, 2))
+        stack = hv.ImageStack(arr, bounds=bounds)
+        assert stack.bounds.lbrt() == (-2, -2, 2, 2)
+
+    def test_imagestack_datetime_bounds(self):
+        xstart = np.datetime64("2015-12-31T23:59:59.723518", "us")
+        xend = np.datetime64("2016-01-03T00:00:00.276482", "us")
+        arr = np.zeros((4, 4, 2), dtype=np.uint32)
+        stack = hv.ImageStack(arr, bounds=(xstart, 1.25, xend, 2.75), vdims=["0", "1"])
+        assert stack.bounds.lbrt() == (xstart, 1.25, xend, 2.75)
+
+    def test_imagestack_explicit_coords_bounds_mismatch(self):
+        x = np.arange(4)
+        y = np.arange(4) + 100
+        arr = np.zeros((4, 4, 2))
+        with pytest.raises(ValueError, match="Supplied Image bounds do not match"):
+            hv.ImageStack((x, y, arr), bounds=(1, 101, 4, 104))

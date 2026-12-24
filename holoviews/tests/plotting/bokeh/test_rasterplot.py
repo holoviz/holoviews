@@ -395,6 +395,25 @@ class _ImageStackBase(TestRasterPlot):
         assert source.data["dh"][0] == self.ysize
         assert isinstance(plot, ImageStackPlot)
 
+    def test_image_stack_array_bounds(self):
+        a, b, c = self.a, self.b, self.c
+
+        data = np.dstack((a, b, c))
+
+        img_stack = hv.ImageStack(
+            data, kdims=["x", "y"], vdims=["a", "b", "c"], bounds=(1, 2, 5, 10)
+        )
+        plot = bokeh_renderer.get_plot(img_stack)
+        source = plot.handles["source"]
+        np.testing.assert_equal(source.data["image"][0][:, :, 0], a)
+        np.testing.assert_equal(source.data["image"][0][:, :, 1], b)
+        np.testing.assert_equal(source.data["image"][0][:, :, 2], c)
+        assert source.data["x"][0] == 1
+        assert source.data["y"][0] == 2
+        assert source.data["dw"][0] == 4
+        assert source.data["dh"][0] == 8
+        assert isinstance(plot, ImageStackPlot)
+
     def test_image_stack_tuple_single_3darray(self):
         x = np.arange(self.xsize)
         y = np.arange(self.ysize) + 5
