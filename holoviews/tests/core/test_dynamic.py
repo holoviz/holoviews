@@ -9,12 +9,13 @@ import param
 import pytest
 
 import holoviews as hv
-from holoviews.core.util.dependencies import PARAM_VERSION
 from holoviews.operation import histogram
 from holoviews.plotting.util import initialize_dynamic
 from holoviews.streams import (
+    _LOCAL_REFS,
     Buffer,
     LinkedStream,
+    ParamRefs,
     Params,
     PointerX,
     PointerXY,
@@ -908,13 +909,149 @@ def test_dynamic_rx():
     assert len(dmap.streams) == 1
     pstream = dmap.streams[0]
     assert isinstance(pstream, Params)
-    assert len(pstream.parameters) == (4 if PARAM_VERSION >= (2, 5, 0) else 2)
-    fn_param, freq_param, *_ = pstream.parameters
-    assert getattr(fn_param.owner, fn_param.name) == sine_array
-    assert getattr(freq_param.owner, freq_param.name) == 1
+    assert not pstream.linked
     assert_element_equal(dmap[()], hv.Curve(sine_array(0, 1)))
     freq.rx.value = 2
     assert_element_equal(dmap[()], hv.Curve(sine_array(0, 2)))
+
+
+local_refs = pytest.mark.skipif(
+    not _LOCAL_REFS, reason="param does not support local rx dependencies"
+)
+
+requires_redefine = pytest.mark.skipif(
+    not hasattr(param.rx(None).rx, "redefine"), reason="param does not support rx.redefine"
+)
+
+
+@local_refs
+def test_dynamic_rx_over_linked_stream_stays_linked():
+    pointer = PointerX(x=1)
+    expr = param.rx(lambda x: hv.Curve([x, x]))(pointer.param.x)
+    dmap = hv.DynamicMap(expr)
+    (stream,) = dmap.streams
+    assert stream.linked
+    assert pointer.source is dmap
+    assert_element_equal(dmap[()], hv.Curve([1, 1]))
+    pointer.event(x=3)
+    assert_element_equal(dmap[()], hv.Curve([3, 3]))
+
+
+@local_refs
+def test_dynamic_rx_watches_only_change_trigger():
+    a = param.rx(1)
+    expr = (a + 1).rx.pipe(lambda v: hv.Curve([v]))
+    dmap = hv.DynamicMap(expr)
+    (stream,) = dmap.streams
+    assert stream.parameters == param.parameterized.resolve_ref(expr, local=True)
+    assert len(stream.parameters) == 1
+    assert_element_equal(dmap[()], hv.Curve([2]))
+    a.rx.value = 5
+    assert_element_equal(dmap[()], hv.Curve([6]))
+
+
+def test_dynamic_bind_rx_memoization():
+    calls = []
+
+    def fn(v):
+        calls.append(v)
+        return hv.Curve([v])
+
+    a = param.rx(1)
+    dmap = hv.DynamicMap(param.bind(fn, a + 1))
+    dmap[()]
+    dmap[()]
+    assert calls == [2]
+    a.rx.value = 2
+    dmap[()]
+    dmap[()]
+    assert calls == [2, 3]
+
+
+@requires_redefine
+def test_param_refs_keep_watchers_on_redefine():
+    a = param.rx(1)
+    expr = a + 1
+    stream = ParamRefs(refs={"v": expr})
+    events = []
+    stream.add_subscriber(lambda **kw: events.append(kw["v"]))
+    old = list(stream._watchers)
+    b = param.rx(10)
+    expr.rx.redefine(b + 1)
+    assert stream._watchers == old
+    # The redefine itself fires the change trigger
+    assert events == [11]
+    b.rx.value = 20
+    assert events == [11, 21]
+    stream.unwatch()
+    assert not stream._watchers
+    assert not stream._redefine_handles
+    expr.rx.redefine(a + 2)
+    assert not stream._watchers
+
+
+@requires_redefine
+def test_dynamic_rx_redefined_to_linked_stream():
+    class P(param.Parameterized):
+        x = param.Number(default=1)
+
+    p = P()
+    pointer = PointerX(x=0)
+    expr = p.param.x.rx()
+    dmap = hv.DynamicMap(expr.rx.pipe(lambda v: hv.Curve([v])))
+    (stream,) = dmap.streams
+    assert not stream.linked
+    assert pointer.source is None
+
+    expr.rx.redefine(pointer.param.x.rx() * 2)
+
+    assert stream.linked
+    assert pointer.source is dmap
+    pointer.event(x=3)
+    assert_element_equal(dmap[()], hv.Curve([6]))
+    stream.unwatch()
+    assert not stream._redefine_handles
+
+
+@requires_redefine
+def test_dynamic_bind_rx_redefined_to_linked_stream():
+    a = param.rx(1)
+    expr = a + 1
+    pointer = PointerX(x=0)
+    dmap = hv.DynamicMap(param.bind(lambda v: hv.Curve([v]), expr))
+    (stream,) = dmap.streams
+    assert not stream.linked
+
+    expr.rx.redefine(pointer.param.x.rx() + 1)
+
+    assert stream.linked
+    assert pointer.source is dmap
+    pointer.event(x=4)
+    assert_element_equal(dmap[()], hv.Curve([5]))
+
+
+@requires_redefine
+def test_param_refs_redefined_to_linked_stream():
+    expr = param.rx(1) + 1
+    pointer = PointerX(x=0)
+    stream = ParamRefs(refs={"v": expr})
+    assert not stream.linked
+    expr.rx.redefine(pointer.param.x.rx() + 1)
+    assert stream.linked
+
+
+@requires_redefine
+def test_bind_rx_redefine_untracked_without_rx_node(monkeypatch):
+    # Binds are only tracked through the trigger back-reference added in
+    # holoviz/param#1276, without it they keep their initial linked state.
+    monkeypatch.setattr(hv.streams, "_rx_node", lambda trigger: None)
+    expr = param.rx(1) + 1
+    pointer = PointerX(x=0)
+    dmap = hv.DynamicMap(param.bind(lambda v: hv.Curve([v]), expr))
+    (stream,) = dmap.streams
+    expr.rx.redefine(pointer.param.x.rx() + 1)
+    assert not stream.linked
+    assert pointer.source is None
 
 
 class TestStreamSubscribersAddandClear:
