@@ -9,6 +9,7 @@ import re
 import shutil
 import sys
 from io import BytesIO
+from unittest.mock import Mock
 
 import numpy as np
 import panel as pn
@@ -307,6 +308,18 @@ def test_backend_jupyter_default(cell_code):
 
     output = nb.cells[0].outputs[-1]["text"].strip()
     assert output == "module://matplotlib_inline.backend_inline"
+
+
+def test_load_nb_preserves_inline_backend(monkeypatch):
+    import matplotlib.pyplot as plt
+
+    switch_backend = Mock()
+    monkeypatch.setattr(plt, "get_backend", lambda: "inline")
+    monkeypatch.setattr(plt, "switch_backend", switch_backend)
+
+    MPLRenderer.load_nb()
+
+    switch_backend.assert_not_called()
 
 
 class TestHighDPI:
