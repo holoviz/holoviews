@@ -560,6 +560,30 @@ class TestPointPlot(TestBokehPlot):
         glyph = handles["glyph"]
         assert isinstance(glyph, Circle)
 
+    def test_batched_scatter_ndoverlay_preserves_element_colors(self):
+        # Regression test for #6205 and #6224
+        p1 = hv.Scatter([(1, 2), (2, 3), (3, 4)]).opts(color="red", size=8)
+        p2 = hv.Scatter([(1, 5), (2, 6), (3, 7)]).opts(color="green", size=10)
+        ndoverlay = hv.NdOverlay({"red": p1, "green": p2}, "plots").opts(show_legend=False)
+
+        plot = bokeh_renderer.get_plot(ndoverlay)
+        assert plot.batched
+        cds = plot.subplots[()].handles["cds"]
+        assert list(cds.data["color"]) == ["green"] * 3 + ["red"] * 3
+        assert list(cds.data["size"]) == [10] * 3 + [8] * 3
+
+        # Also verify Layout(..., show_legends=0) where the second subplot disables its legend
+        layout = (
+            hv.NdOverlay({"red": p1, "green": p2}, "plots")
+            + hv.NdOverlay({"red": p1, "green": p2}, "plots")
+        ).opts(show_legends=0)
+        layout_plot = bokeh_renderer.get_plot(layout)
+        second_overlay = layout_plot.subplots[(0, 1)].subplots["main"]
+        assert not second_overlay.show_legend
+        assert list(second_overlay.subplots[()].handles["cds"].data["color"]) == (
+            ["green"] * 3 + ["red"] * 3
+        )
+
 
 @pytest.mark.skipif(not BOKEH_GE_3_8_0, reason="Needs Bokeh 3.8")
 class TestSizeBar:
