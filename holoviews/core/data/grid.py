@@ -65,14 +65,19 @@ class GridInterface(DictInterface):
             else:
                 data = dict(zip(dimensions, data, strict=False))
         elif isinstance(data, list) and data == []:
-            if len(kdims) == 1:
+            if ndims == 0:
+                raise ValueError(
+                    "GridInterface requires at least one key dimension for empty data."
+                )
+            if ndims == 1:
                 data = {d: [] for d in dimensions}
             else:
-                data = {d.name: np.array([]) for d in kdims}
+                shape = (0,) * ndims
+                data = {d: np.array([]) for d in dimensions[:ndims]}
                 if len(vdims) == 1:
-                    data[vdims[0].name] = np.zeros((0, 0))
+                    data[dimensions[ndims]] = np.zeros(shape)
                 else:
-                    data[vdim_tuple] = np.zeros((0, 0, len(vdims)))
+                    data[vdim_tuple] = np.zeros((*shape, len(vdims)))
         elif not any(
             isinstance(data, tuple(t for t in interface.types if t is not None))
             or interface.applies(data)
@@ -95,9 +100,6 @@ class GridInterface(DictInterface):
                     else:
                         data = np.atleast_2d(data).T
                 data = {k: data[:, i] for i, k in enumerate(dimensions)}
-        elif isinstance(data, list) and data == []:
-            data = {d: np.array([]) for d in dimensions[:ndims]}
-            data.update({d: np.empty((0,) * ndims) for d in dimensions[ndims:]})
         elif not isinstance(data, dict):
             raise TypeError("GridInterface must be instantiated as a dictionary or tuple")
         data = t.cast("dict[str, t.Any]", data)
