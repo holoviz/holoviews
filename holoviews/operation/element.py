@@ -218,17 +218,26 @@ class apply_when(param.ParameterizedFunction):
 
     predicate = param.Callable(default=None)
 
+    @staticmethod
+    def _empty_element(element):
+        if element.interface.gridded:
+            return element.clone([])
+        return element.iloc[:0]
+
     def _apply(self, element, x_range, y_range, invert=False):
         selected = element
+        is_overlay = isinstance(element, NdOverlay)
         if x_range is not None and y_range is not None:
-            selected = element[x_range, y_range]
+            if is_overlay:
+                selected = element.clone({k: v[x_range, y_range] for k, v in element.items()})
+            else:
+                selected = element[x_range, y_range]
         condition = self.predicate(selected)
         if invert ^ condition:
             return selected
-        elif selected.interface.gridded:
-            return selected.clone([])
-        else:
-            return selected.iloc[:0]
+        if is_overlay:
+            return selected.clone({k: self._empty_element(v) for k, v in selected.items()})
+        return self._empty_element(selected)
 
     def __call__(self, obj, **params):
         if "streams" in params:
@@ -242,8 +251,11 @@ class apply_when(param.ParameterizedFunction):
                 "to apply the operation and when to return the selected "
                 "data."
             )
-        applied = self.operation(obj.apply(self._apply, streams=streams))
-        raw = obj.apply(self._apply, streams=streams, invert=True)
+        apply_kwargs = {"streams": streams}
+        if isinstance(obj, NdOverlay):
+            apply_kwargs["per_element"] = False
+        applied = self.operation(obj.apply(self._apply, **apply_kwargs))
+        raw = obj.apply(self._apply, invert=True, **apply_kwargs)
         return applied * raw
 
 
