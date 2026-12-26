@@ -150,8 +150,8 @@ filterwarnings = [
 ]
 
 [tool.coverage]
-omit = ["holoviews/__version.py"]
-exclude_also = [
+run.omit = ["holoviews/__version.py"]
+report.exclude_also = [
     "@overload",
     "if ._pyodide. in sys.modules:",
     "if TYPE_CHECKING:",
