@@ -69,6 +69,7 @@ from ...streams import (
     SingleTap,
     Stream,
     Tap,
+    _callback_kwargs,
 )
 from ...util.warnings import warn
 from .util import BOKEH_GE_3_3_0, BOKEH_GE_3_4_0, convert_timestamp
@@ -750,11 +751,12 @@ class PopupMixin:
 
         popup_is_callable = callable(popup)
         if popup_is_callable:
+            kwargs = _callback_kwargs(popup, stream._lazy_contents)
             with set_curdoc(self.plot.document):
                 if inspect.iscoroutinefunction(popup):
-                    popup = await popup(**stream.contents)
+                    popup = await popup(**kwargs)
                 else:
-                    popup = popup(**stream.contents)
+                    popup = popup(**kwargs)
 
         # If no popup is defined, hide the bokeh panel wrapper
         if popup is None:
