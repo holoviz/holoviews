@@ -290,3 +290,15 @@ writeable = "writeable"
 [tool.typos.default.extend-identifiers]
 les_mis = "les_mis"
 LesMis = "LesMis"
+
+[tool.tombi.format.rules]
+indent-width = 4
+line-width = 100
+trailing-comment-space-width = 1
+
+[tool.tombi.schema.format.rules]
+array-values-order.enabled = false
+table-keys-order.enabled = false
+
+[tool.tombi.lint.rules]
+tables-out-of-order = "off"
