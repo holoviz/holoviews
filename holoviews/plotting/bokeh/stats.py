@@ -115,9 +115,15 @@ class BoxWhiskerPlot(MultiDistributionMixin, CompositeElementPlot, ColorbarPlot,
 
     def _glyph_properties(self, plot, element, source, ranges, style, group=None):
         properties = dict(style, source=source)
-        if self.show_legend and not element.kdims and self.overlaid:
-            legend_prop = "legend_label"
-            properties[legend_prop] = element.label
+        if self.show_legend and self.overlaid:
+            if self.overlay_dims:
+                legend = ", ".join(
+                    [d.pprint_value(v, print_unit=True) for d, v in self.overlay_dims.items()]
+                )
+                if legend:
+                    properties["legend_label"] = legend
+            elif not element.kdims:
+                properties["legend_label"] = element.label
         return properties
 
     def _apply_transforms(self, element, data, ranges, style, group=None):
@@ -323,7 +329,7 @@ class BoxWhiskerPlot(MultiDistributionMixin, CompositeElementPlot, ColorbarPlot,
         # Define color dimension and data
         cdim = Dimension("index")
 
-        if self.show_legend:
+        if self.show_legend and not (self.overlaid and self.overlay_dims):
             vbar_map["legend_field"] = cdim.name
 
         return data, mapping, style
