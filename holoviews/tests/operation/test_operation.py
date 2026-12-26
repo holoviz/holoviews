@@ -1312,3 +1312,59 @@ def test_compositor_operations_size():
     # To verify we don't add a string instead of class
     for op in Compositor.operations:
         assert not isinstance(op, str)
+
+
+class TestApplyWhen:
+    def test_apply_when_ndoverlay(self):
+        from holoviews.operation import apply_when
+
+        df = pd.DataFrame(
+            {
+                "x": [0.0, 0.5, 5.0, 5.5],
+                "y": [0.0, 0.5, 5.0, 5.5],
+                "cat": ["a", "a", "b", "b"],
+            }
+        )
+        overlay = hv.Points(df, ["x", "y"], ["cat"]).groupby("cat").overlay()
+        seen_types = []
+        range_stream = hv.streams.RangeXY()
+
+        def predicate(obj):
+            seen_types.append(type(obj))
+            return sum(len(el) for el in obj.values()) > 2
+
+        def op(obj):
+            return obj.apply(lambda el: el.clone(label="applied"), per_element=False)
+
+        result = apply_when(overlay, operation=op, predicate=predicate, streams=[range_stream])
+        full = result[()]
+        assert isinstance(full, hv.Overlay)
+        assert all(t is hv.NdOverlay for t in seen_types)
+        assert {k: len(el) for k, el in full.NdOverlay.Applied.items()} == {"a": 2, "b": 2}
+        assert {k: len(el) for k, el in full.NdOverlay.I.items()} == {"a": 0, "b": 0}
+
+        # Zoom in so only category 'a' (2 points) is visible -> predicate is False
+        range_stream.update(x_range=(0, 1), y_range=(0, 1))
+        zoomed = result[()]
+        assert {k: len(el) for k, el in zoomed.NdOverlay.Applied.items()} == {"a": 0, "b": 0}
+        assert {k: len(el) for k, el in zoomed.NdOverlay.I.items()} == {"a": 2, "b": 0}
+
+    def test_apply_when_element_still_works(self):
+        from holoviews.operation import apply_when
+
+        pts = hv.Points([(0.0, 0.0), (0.5, 0.5), (5.0, 5.0), (5.5, 5.5)])
+        range_stream = hv.streams.RangeXY()
+        result = apply_when(
+            pts,
+            operation=lambda obj: obj.apply(lambda el: el.clone(label="applied")),
+            predicate=lambda el: len(el) > 2,
+            streams=[range_stream],
+        )
+        full = result[()]
+        assert len(full.Points.Applied) == 4
+        assert len(full.Points.I) == 0
+
+        range_stream.update(x_range=(0, 1), y_range=(0, 1))
+        zoomed = result[()]
+        assert len(zoomed.Points.Applied) == 0
+        assert len(zoomed.Points.I) == 2
