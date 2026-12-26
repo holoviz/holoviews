@@ -1677,15 +1677,47 @@ class BoxEditCallback(GlyphDrawCallback):
         self._update_cds_vdims(cds.data)
         super(CDSCallback, self).initialize()
 
+    @staticmethod
+    def _values_equal(a, b):
+        arr_a = np.asarray(a)
+        arr_b = np.asarray(b)
+        if arr_a.shape != arr_b.shape:
+            return False
+        if arr_a.dtype.kind in "fc" and arr_b.dtype.kind in "fc":
+            return bool(np.array_equal(arr_a, arr_b, equal_nan=True))
+        return bool(np.array_equal(arr_a, arr_b))
+
     def _process_msg(self, msg):
         data = super()._process_msg(msg)
         if "data" not in data:
             return {}
         values = dict(data["data"])
-        values["x0"] = values.pop("left")
-        values["y0"] = values.pop("bottom")
-        values["x1"] = values.pop("right")
-        values["y1"] = values.pop("top")
+        last_quad = getattr(self, "_last_quad", None)
+        if last_quad is None:
+            last_quad = {}
+            self._last_quad = last_quad
+        prev_data = self.streams[0].data if self.streams else {}
+        for rect_key, quad_key in (
+            ("x0", "left"),
+            ("y0", "bottom"),
+            ("x1", "right"),
+            ("y1", "top"),
+        ):
+            if quad_key not in values:
+                continue
+            quad_val = values.pop(quad_key)
+            rect_present = rect_key in values
+            quad_changed = rect_key not in last_quad or not self._values_equal(
+                quad_val, last_quad[rect_key]
+            )
+            rect_changed = (
+                rect_present
+                and rect_key in prev_data
+                and not self._values_equal(values[rect_key], prev_data[rect_key])
+            )
+            if not rect_present or quad_changed or not rect_changed:
+                values[rect_key] = quad_val
+            last_quad[rect_key] = np.asarray(quad_val).copy()
         msg = {"data": values}
         self._update_cds_vdims(msg["data"])
         return self._transform(msg)
