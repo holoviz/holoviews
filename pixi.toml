@@ -7,7 +7,7 @@ requires-pixi = ">=0.68.1"
 
 [package]
 name = "holoviews"
-version = "9999.0.0" # dynamic versioning: https://github.com/prefix-dev/pixi/issues/5360
+version = "9999.0.0"  # dynamic versioning: https://github.com/prefix-dev/pixi/issues/5360
 
 [package.build]
 backend = { name = "pixi-build-python", version = ">=0.4.4" }
@@ -192,7 +192,7 @@ pytest-github-actions-annotate-failures = "*"
 pytest-rerunfailures = "*"
 pytest-xdist = "*"
 
-[feature.test-unit-task.tasks] # So it is not showing up in the test-gpu + test-ui environment
+[feature.test-unit-task.tasks]  # So it is not showing up in the test-gpu + test-ui environment
 test-unit = { cmd = "pytest holoviews/tests -n logical --dist loadgroup", description = "Run the unit tests" }
 
 [feature.test-example.tasks]
