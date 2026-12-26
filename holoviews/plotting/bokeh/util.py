@@ -453,11 +453,17 @@ def merge_tools(plot_grid, *, disambiguation_properties=None, hide_toolbar=False
 
     """
     plot_tools = []
+    active = {}
     for row in plot_grid:
         for item in row:
             if isinstance(item, LayoutDOM):
                 for p in item.select(dict(type=Plot)):
                     plot_tools.extend(p.toolbar.tools)
+                    for prop, value in p.toolbar.properties_with_values(
+                        include_defaults=False
+                    ).items():
+                        if prop.startswith("active_"):
+                            active[prop] = value
             if hide_toolbar and hasattr(item, "toolbar_location"):
                 item.toolbar_location = None
             if isinstance(item, GridPlot):
@@ -482,7 +488,27 @@ def merge_tools(plot_grid, *, disambiguation_properties=None, hide_toolbar=False
 
     toolbar_kwargs = {"autohide": autohide}
     if plot_tools:
-        toolbar_kwargs["tools"] = group_tools(plot_tools, merge=merge, ignore=ignore)
+        merged_tools = group_tools(plot_tools, merge=merge, ignore=ignore)
+        toolbar_kwargs["tools"] = merged_tools
+
+        def map_to_proxy(active_tool):
+            if isinstance(active_tool, tools.Tool):
+                for tool_or_proxy in merged_tools:
+                    if (
+                        isinstance(tool_or_proxy, tools.ToolProxy)
+                        and active_tool in tool_or_proxy.tools
+                    ):
+                        return tool_or_proxy
+            return active_tool
+
+        for prop, value in active.items():
+            if prop == "active_inspect" and isinstance(value, list):
+                if len(value) == 1:
+                    toolbar_kwargs[prop] = map_to_proxy(value[0])
+                else:
+                    toolbar_kwargs[prop] = value
+            else:
+                toolbar_kwargs[prop] = map_to_proxy(value)
     return tools.Toolbar(**toolbar_kwargs)
 
 

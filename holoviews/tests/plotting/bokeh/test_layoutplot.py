@@ -400,6 +400,38 @@ class TestLayoutPlot(LoggingComparison, TestBokehPlot):
         assert isinstance(plot.state, GridPlot)
         assert len(plot.state.children) == 2
 
+    def test_layout_merge_tools_preserves_active_drag(self):
+        from bokeh.models import BoxZoomTool, ToolProxy
+
+        a = hv.Curve([1, 2, 3]).opts(active_tools=["box_zoom"])
+        b = hv.Curve([3, 2, 1]).opts(active_tools=["box_zoom"])
+        plot = bokeh_renderer.get_plot(a + b)
+        active = plot.state.toolbar.active_drag
+        assert isinstance(active, ToolProxy)
+        assert active in plot.state.toolbar.tools
+        assert all(isinstance(t, BoxZoomTool) for t in active.tools)
+        assert len(active.tools) == 2
+
+    def test_layout_merge_tools_preserves_active_scroll_and_drag_across_subplots(self):
+        from bokeh.models import BoxZoomTool, ToolProxy, WheelZoomTool
+
+        a = hv.Curve([1, 2, 3]).opts(active_tools=["box_zoom"])
+        b = hv.Curve([3, 2, 1]).opts(active_tools=["wheel_zoom"])
+        plot = bokeh_renderer.get_plot(a + b)
+        toolbar = plot.state.toolbar
+        assert isinstance(toolbar.active_drag, ToolProxy)
+        assert toolbar.active_drag in toolbar.tools
+        assert all(isinstance(t, BoxZoomTool) for t in toolbar.active_drag.tools)
+        assert isinstance(toolbar.active_scroll, ToolProxy)
+        assert toolbar.active_scroll in toolbar.tools
+        assert all(isinstance(t, WheelZoomTool) for t in toolbar.active_scroll.tools)
+
+    def test_layout_merge_tools_preserves_empty_active_tools(self):
+        a = hv.Curve([1, 2, 3]).opts(active_tools=[])
+        b = hv.Curve([3, 2, 1]).opts(active_tools=[])
+        plot = bokeh_renderer.get_plot(a + b)
+        assert plot.state.toolbar.active_drag is None
+
     def test_layout_shared_inverted_yaxis(self):
         layout = (hv.Curve([]) + hv.Curve([])).opts("Curve", invert_yaxis=True)
         plot = bokeh_renderer.get_plot(layout)
