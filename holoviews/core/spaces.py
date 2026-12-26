@@ -672,7 +672,16 @@ class Callable(param.Parameterized):
             args, kwargs = (), dict(pos_kwargs, **kwargs)
 
         try:
-            ret = self.callable(*args, **kwargs)
+            if (
+                not args
+                and not kwargs
+                and isinstance(self.callable, FunctionType)
+                and not hasattr(self.callable, "__bound_function__")
+                and util._has_rx_inputs(self.callable)
+            ):
+                ret = param.parameterized.eval_function_with_deps(self.callable)
+            else:
+                ret = self.callable(*args, **kwargs)
         except KeyError:
             # KeyError is caught separately because it is used to signal
             # invalid keys on DynamicMap and should not warn
@@ -904,7 +913,7 @@ class DynamicMap(HoloMap):
             streams = streams_list_from_dict(streams)
 
         # If callback is a parameterized method and watch is disabled add as stream
-        if param.parameterized.resolve_ref(callback):
+        if util._reference_inputs(callback):
             streams.append(callback)
         elif params.get("watch", True) and (
             util.is_param_method(callback, has_deps=True)
@@ -950,7 +959,7 @@ class DynamicMap(HoloMap):
         for stream in self.streams:
             if stream.source is None:
                 stream.source = self
-            if isinstance(stream, Params):
+            if isinstance(stream, Params) and stream._watch_ref is None:
                 for p in stream.parameters:
                     if isinstance(p.owner, Stream) and p.owner.source is None:
                         p.owner.source = self
