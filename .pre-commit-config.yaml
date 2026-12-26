@@ -44,19 +44,11 @@ repos:
           - yaml
           - css
           - json5
-  - repo: https://github.com/hoxbro/taplo-pre-commit
-    rev: 605f960c3c571f814f535622a688bcde63ee87f6 # frozen: v0.9.3
+  - repo: https://github.com/tombi-toml/tombi-pre-commit
+    rev: 8a650a2496bdfc8995f97adcae486bce70e9e5ee # frozen: v1.12.7
     hooks:
-      - id: taplo
-        args:
-          [
-            --option,
-            align_comments=false,
-            --option,
-            column_width=100,
-            --option,
-            "indent_string=    ",
-          ]
+      - id: tombi-format
+        args: ["--offline"]
   - repo: local
     hooks:
       - id: pixi

@@ -7,7 +7,7 @@ requires-pixi = ">=0.68.1"
 
 [package]
 name = "holoviews"
-version = "9999.0.0" # dynamic versioning: https://github.com/prefix-dev/pixi/issues/5360
+version = "9999.0.0"  # dynamic versioning: https://github.com/prefix-dev/pixi/issues/5360
 
 [package.build]
 backend = { name = "pixi-build-python", version = ">=0.4.4" }
@@ -88,8 +88,8 @@ python-dateutil = ">=2.8.2"
 pyviz_comms = ">=2.1"
 
 [feature.required.tasks]
-download-data = { cmd = 'python scripts/download_data.py', description = "Download sample data used by tests and examples" }
-sync-git-tags = { cmd = 'python scripts/sync_git_tags.py holoviews', description = "Sync git tags from upstream to your fork" }
+download-data = { cmd = "python scripts/download_data.py", description = "Download sample data used by tests and examples" }
+sync-git-tags = { cmd = "python scripts/sync_git_tags.py holoviews", description = "Sync git tags from upstream to your fork" }
 
 [feature.required.activation.env]
 PYTHONIOENCODING = "utf-8"
@@ -174,7 +174,7 @@ pip = "*"
 setuptools_scm = "*"
 
 [feature.dev.tasks]
-lab = { cmd = 'jupyter lab', description = "Start JupyterLab" }
+lab = { cmd = "jupyter lab", description = "Start JupyterLab" }
 setup-dev = { depends-on = [
     "download-data",
     "lint-install",
@@ -192,11 +192,11 @@ pytest-github-actions-annotate-failures = "*"
 pytest-rerunfailures = "*"
 pytest-xdist = "*"
 
-[feature.test-unit-task.tasks] # So it is not showing up in the test-gpu + test-ui environment
-test-unit = { cmd = 'pytest holoviews/tests -n logical --dist loadgroup', description = "Run the unit tests" }
+[feature.test-unit-task.tasks]  # So it is not showing up in the test-gpu + test-ui environment
+test-unit = { cmd = "pytest holoviews/tests -n logical --dist loadgroup", description = "Run the unit tests" }
 
 [feature.test-example.tasks]
-test-example = { cmd = 'pytest -n logical --dist loadscope --nbval-lax examples', description = "Run the example notebooks" }
+test-example = { cmd = "pytest -n logical --dist loadscope --nbval-lax examples", description = "Run the example notebooks" }
 
 [feature.test-example.dependencies]
 nbval = "*"
@@ -207,10 +207,10 @@ playwright-python = ">=1.61.0"
 pytest-playwright = "*"
 
 [feature.test-ui.tasks]
-_install-ui = 'playwright install chromium'
+_install-ui = "playwright install chromium"
 
 [feature.test-ui.tasks.test-ui]
-cmd = 'pytest holoviews/tests/ui --ui --browser chromium'
+cmd = "pytest holoviews/tests/ui --ui --browser chromium"
 description = "Run the UI tests with Playwright"
 depends-on = ["_install-ui"]
 
@@ -252,13 +252,13 @@ PANEL_EMBED_JSON_PREFIX = "json"
 SPHINX_APIDOC_OPTIONS = "members,show-inheritance"
 
 [feature.doc.tasks]
-_docs-generate-rst = 'nbsite generate-rst --org holoviz --project-name holoviews'
-_docs-refmanual = 'sphinx-apidoc -e -o doc/reference_manual/ holoviews/ holoviews/tests --ext-autodoc --ext-intersphinx'
-_docs-generate = 'nbsite build --what=html --output=builtdocs --org holoviz --project-name holoviews'
-_docs_markdown = 'python -m nbsite build-llms --config scripts/llms_config.py'
+_docs-generate-rst = "nbsite generate-rst --org holoviz --project-name holoviews"
+_docs-refmanual = "sphinx-apidoc -e -o doc/reference_manual/ holoviews/ holoviews/tests --ext-autodoc --ext-intersphinx"
+_docs-generate = "nbsite build --what=html --output=builtdocs --org holoviz --project-name holoviews"
+_docs_markdown = "python -m nbsite build-llms --config scripts/llms_config.py"
 
 [feature.doc.tasks.docs-build]
-depends-on = ['_docs-generate-rst', '_docs-refmanual', '_docs-generate', '_docs_markdown']
+depends-on = ["_docs-generate-rst", "_docs-refmanual", "_docs-generate", "_docs_markdown"]
 description = "Build the documentation"
 
 # =============================================
@@ -270,8 +270,8 @@ conda-build = ">=26.9"
 conda-libmamba-solver = "*"
 
 [feature.build.tasks]
-build-conda = { cmd = 'bash scripts/conda/build.sh', description = "Build the conda package" }
-build-pip = { cmd = 'python -m build .', description = "Build the sdist and wheel" }
+build-conda = { cmd = "bash scripts/conda/build.sh", description = "Build the conda package" }
+build-pip = { cmd = "python -m build .", description = "Build the sdist and wheel" }
 
 # =============================================
 # =================== LINT ====================
@@ -280,8 +280,8 @@ build-pip = { cmd = 'python -m build .', description = "Build the sdist and whee
 prek = "*"
 
 [feature.lint.tasks]
-lint = { cmd = 'prek run --all-files', description = "Run the linters on all files" }
-lint-install = { cmd = 'prek install', description = "Install the pre-commit hooks" }
+lint = { cmd = "prek run --all-files", description = "Run the linters on all files" }
+lint-install = { cmd = "prek install", description = "Install the pre-commit hooks" }
 
 # =============================================
 # =================== TYPE ====================
@@ -293,4 +293,4 @@ typing-extensions = "*"
 param = ">=2.4.0"
 
 [feature.type-task.tasks]
-type-ty = { cmd = 'ty check .', description = "Type check with TY" }
+type-ty = { cmd = "ty check .", description = "Type check with TY" }
