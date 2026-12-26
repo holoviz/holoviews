@@ -328,10 +328,11 @@ class RectanglesTableLinkCallback(DataLinkCallback):
     """
 
     target_code = """
-    source_cds.data['left'] = target_cds.data[columns[0]]
-    source_cds.data['bottom'] = target_cds.data[columns[1]]
-    source_cds.data['right'] = target_cds.data[columns[2]]
-    source_cds.data['top'] = target_cds.data[columns[3]]
+    source_cds.data['left'] = target_cds.data[columns[0]].slice()
+    source_cds.data['bottom'] = target_cds.data[columns[1]].slice()
+    source_cds.data['right'] = target_cds.data[columns[2]].slice()
+    source_cds.data['top'] = target_cds.data[columns[3]].slice()
+    source_cds.change.emit()
     """
 
     def __init__(self, root_model, link, source_plot, target_plot=None):

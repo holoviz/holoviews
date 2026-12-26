@@ -283,6 +283,57 @@ class TestEditToolCallbacks(CallbackTestCase):
         assert list(box_edit.data["x1"]) == [0.5, 1]
         assert list(box_edit.data["y1"]) == [0.5, 1]
 
+    async def test_box_edit_callback_repeated_table_and_box_edits(self):
+        boxes = hv.Rectangles([(0, 0, 10, 10)])
+        box_edit = BoxEdit(source=boxes)
+        plot = bokeh_server_renderer.get_plot(boxes)
+        callback = plot.callbacks[0]
+
+        # Seed shared CDS layout matching RectangleAnnotator (DataLink merges x0/y0/x1/y1)
+        shared = {
+            "left": [0],
+            "bottom": [0],
+            "right": [10],
+            "top": [10],
+            "x0": [0],
+            "y0": [0],
+            "x1": [10],
+            "y1": [10],
+        }
+        await callback.on_msg({"data": dict(shared)})
+        assert list(box_edit.data["x0"]) == [0]
+
+        # First table edit: x0 0 -> 5 while left remains 0 on the server
+        await callback.on_msg({"data": {**shared, "x0": [5]}})
+        assert list(box_edit.data["x0"]) == [5]
+        assert not {"left", "bottom", "right", "top"} & set(box_edit.data)
+
+        # Second table edit: x0 5 -> 7 while left remains 0 on the server
+        await callback.on_msg({"data": {**shared, "x0": [7]}})
+        assert list(box_edit.data["x0"]) == [7]
+
+        # Subsequent box edit: left 0 -> 3 takes precedence over previous table x0
+        await callback.on_msg({"data": {**shared, "left": [3], "x0": [7]}})
+        assert list(box_edit.data["x0"]) == [3]
+
+        # Adding a rectangle via BoxEditTool updates all coordinates
+        await callback.on_msg(
+            {
+                "data": {
+                    "left": [3, 1],
+                    "bottom": [0, 2],
+                    "right": [10, 4],
+                    "top": [10, 6],
+                    "x0": [3],
+                    "y0": [0],
+                    "x1": [10],
+                    "y1": [10],
+                }
+            }
+        )
+        assert list(box_edit.data["x0"]) == [3, 1]
+        assert list(box_edit.data["y1"]) == [10, 6]
+
     async def test_box_edit_callback_legacy(self):
         boxes = hv.Polygons([hv.Box(0, 0, 1)])
         box_edit = BoxEdit(source=boxes)
