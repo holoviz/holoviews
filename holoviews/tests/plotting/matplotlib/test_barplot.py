@@ -4,6 +4,7 @@ import matplotlib.dates as mdates
 import numpy as np
 import pandas as pd
 import pytest
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.text import Text
 
 import holoviews as hv
@@ -88,25 +89,45 @@ class TestBarPlot(LoggingComparison, TestMPLPlot):
         expected = [
             Text(0.0, 0, "Female"),
             Text(0.26666666666666666, 0, "N/A"),
-            Text(0.26693333333333336, -0.04, "Dog"),
+            Text(0.26693333333333336, 0, "Dog"),
             Text(0.5333333333333333, 0, "Male"),
             Text(1.0, 0, "Female"),
             Text(1.2666666666666666, 0, "N/A"),
-            Text(1.2669333333333332, -0.04, "Hamster"),
+            Text(1.2669333333333332, 0, "Hamster"),
             Text(1.5333333333333332, 0, "Male"),
             Text(2.0, 0, "Female"),
             Text(2.2666666666666666, 0, "N/A"),
-            Text(2.2669333333333332, -0.04, "Rabbit"),
+            Text(2.2669333333333332, 0, "Rabbit"),
             Text(2.533333333333333, 0, "Male"),
             Text(3.0, 0, "Female"),
             Text(3.2666666666666666, 0, "N/A"),
-            Text(3.2669333333333332, -0.04, "Cat"),
+            Text(3.2669333333333332, 0, "Cat"),
             Text(3.533333333333333, 0, "Male"),
         ]
 
         for i, ticklabel in enumerate(ticklabels):
             assert ticklabel.get_text() == expected[i].get_text()
             assert ticklabel.get_position() == expected[i].get_position()
+
+    @pytest.mark.parametrize("invert_axes", [False, True])
+    @pytest.mark.parametrize("rotation", [0, 90])
+    def test_group_labels_clear_category_labels(self, invert_axes, rotation):
+        bars = hv.Bars(
+            [("1978", "America", 21), ("1978", "Europe", 26), ("1978", "Japan", 29)],
+            ["Year", "Origin"],
+            "MPG",
+        ).opts(invert_axes=invert_axes, xrotation=rotation, yrotation=rotation)
+        ax = mpl_renderer.get_plot(bars).handles["axis"]
+        canvas = FigureCanvasAgg(ax.figure)
+        canvas.draw()
+        labels = ax.get_yticklabels() if invert_axes else ax.get_xticklabels()
+        renderer = canvas.get_renderer()
+        bounds = {label.get_text(): label.get_window_extent(renderer) for label in labels}
+        group = bounds.pop("1978")
+        if invert_axes:
+            assert group.x1 < min(box.x0 for box in bounds.values())
+        else:
+            assert group.y1 < min(box.y0 for box in bounds.values())
 
     def test_bar_group_stacked(self, rng):
         samples = 100
