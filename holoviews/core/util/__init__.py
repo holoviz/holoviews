@@ -733,7 +733,7 @@ class sanitize_identifier_fn(param.ParameterizedFunction):
     @param.parameterized.bothmethod
     def remove_aliases(self_or_cls, aliases):
         """Remove a list of aliases."""
-        for k, v in self_or_cls.aliases.items():
+        for k, v in list(self_or_cls.aliases.items()):
             if v in aliases:
                 self_or_cls.aliases.pop(k)
 
