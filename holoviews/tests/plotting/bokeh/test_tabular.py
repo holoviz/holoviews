@@ -92,3 +92,28 @@ class TestBokehTablePlot:
         assert cds.selected.indices == []
         stream.event(selected=[0, 2])
         assert cds.selected.indices == [0, 2]
+    def test_table_overlay_dynamicmap_update(self):
+        
+                stream = Stream.define("Update", k=1)()    
+        dmap = hv.DynamicMap(
+                        lambda k: hv.Overlay([hv.Table({"x": [k, k + 1]}, ["x"], label="a")]),
+            streams=[stream],
+        )
+        plot = bokeh_renderer.get_plot(dmap)
+        table_plot = plot.subplots[("Table", "A")]
+        assert table_plot.handles["source"].data["x"].tolist() == [1, 2]
+        stream.event(k=10)
+        assert table_plot.handles["source"].data["x"].tolist() == [10, 11]
+    def test_table_overlay_dynamicmap_changing_elements(self):
+        stream = Stream.define("Select", labels=["a"])()
+        dmap = hv.DynamicMap(
+            lambda labels: hv.Overlay([hv.Table({"x": [1, 2]}, ["x"], label=lbl) for lbl in labels]),
+            streams=[stream],
+        )
+        plot = bokeh_renderer.get_plot(dmap)
+        assert list(plot.subplots.keys()) == [("Table", "A")]
+        stream.event(labels=["a", "b"])
+        assert set(plot.subplots.keys()) == {("Table", "A"), ("Table", "B")}
+        stream.event(labels=["b"])
+        assert plot.subplots[("Table", "A")].handles["source"].data["x"].tolist() == [1, 2]
+        

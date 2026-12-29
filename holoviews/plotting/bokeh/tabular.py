@@ -14,7 +14,7 @@ from bokeh.models.widgets import (
     TableColumn,
 )
 
-from ...core import Dataset, Dimension
+from ...core import Dataset, Dimension, DynamicMap
 from ...core.util import dimension_sanitizer, dtype_kind, isdatetime
 from ...element import ItemTable
 from ...streams import Buffer
@@ -144,12 +144,21 @@ class TablePlot(BokehPlot, GenericElementPlot):
             columns.append(column)
         return columns
 
-    def update_frame(self, key, ranges=None, plot=None):
+    def update_frame(self, key, ranges=None, plot=None, element=None):
         """Updates an existing plot with data corresponding
         to the key.
 
         """
-        element = self._get_frame(key)
+        reused = isinstance(self.hmap, DynamicMap) and self.overlaid
+        if not reused and element is None:
+            element = self._get_frame(key)
+        elif element is not None:
+            self.current_key = key
+            self.current_frame = element
+        
+        if element is None:
+            return
+        
         self._apply_plot_opts(self.lookup_options(element, "plot").options)
         self._get_title_div(key, "12pt")
 

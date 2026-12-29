@@ -922,19 +922,19 @@ def hold_render(f):
     """
 
     def wrapper(self, *args, **kwargs):
-        hold = self.state.hold_render
-        doc = self.state.document
-        self.state.hold_render = True
-        if doc:
-            with doc.models.freeze():
-                try:
+        # OverlayPlot renders to Tabs (no hold_render) when overlaying widgets like Table.
+        has_hold_render = hasattr(self.state, "hold_render")
+        doc = getattr(self.state, "document", None)
+        if has_hold_render:
+            hold = self.state.hold_render
+            self.state.hold_render = True
+        try:
+            if doc:
+                with doc.models.freeze():
                     return f(self, *args, **kwargs)
-                finally:
-                    self.state.hold_render = hold
-        else:
-            try:
-                return f(self, *args, **kwargs)
-            finally:
+            return f(self, *args, **kwargs)
+        finally:
+            if has_hold_render:
                 self.state.hold_render = hold
 
     return wrapper

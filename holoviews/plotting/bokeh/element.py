@@ -4086,5 +4086,6 @@ class OverlayPlot(GenericOverlayPlot, LegendPlot):
             self._setup_data_callbacks(plot)
 
         self._updated = True
-        self._process_legend(element)
+        if not self.tabs:
+            self._process_legend(element)
         self._execute_hooks(element)
