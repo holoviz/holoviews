@@ -576,6 +576,17 @@ class TestElementPlot(LoggingComparison, TestBokehPlot):
         assert plot.state.frame_width == 600
         assert plot.state.aspect_ratio is None
 
+    def test_element_aspect_auto(self):
+        scatter = hv.Scatter([1, 2, 3]).opts(aspect="auto")
+        plot = bokeh_renderer.get_plot(scatter)
+        assert plot.get_aspect(2, 2) == 1
+        assert plot.state.aspect_ratio is None
+
+    def test_element_aspect_auto_data_aspect_frame_width(self):
+        scatter = hv.Scatter([1, 2, 3]).opts(aspect="auto", data_aspect=1, frame_width=400)
+        plot = bokeh_renderer.get_plot(scatter)
+        assert plot.state.frame_width == 400
+
     def test_element_aspect_width(self):
         curve = hv.Curve([1, 2, 3]).opts(aspect=2, width=400)
         plot = bokeh_renderer.get_plot(curve)
