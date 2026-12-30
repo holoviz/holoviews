@@ -83,6 +83,7 @@ class TestBarPlot(LoggingComparison, TestMPLPlot):
         ax = plot.handles["axis"]
 
         np.testing.assert_almost_equal(ax.get_xlim(), (-0.1333333, 3.6666667))
+        assert ax.get_xlabel() == "Pets, Gender"
         assert ax.patches[0].get_width() == 0.26666666666666666
         ticklabels = ax.get_xticklabels()
         expected = [
@@ -126,6 +127,8 @@ class TestBarPlot(LoggingComparison, TestMPLPlot):
         ax = plot.handles["axis"]
 
         np.testing.assert_almost_equal(ax.get_xlim(), (-0.4, 3.4))
+        assert ax.get_xlabel() == "Pets"
+        assert ax.get_legend().get_title().get_text() == "Gender"
         assert ax.patches[0].get_width() == 0.8
         ticklabels = ax.get_xticklabels()
         expected = [
