@@ -293,6 +293,18 @@ class OperationTests:
         hist = hv.Histogram(([0, 1, 3], [1, 3]), vdims=("x_count", "Count"))
         assert_element_equal(op_hist, hist)
 
+    def test_points_histogram_explicit_bins_tuple(self):
+        points = hv.Points([float(i) for i in range(10)])
+        op_hist = histogram(points, bins=(0, 1, 3), normed=False)
+
+        hist = hv.Histogram(([0, 1, 3], [1, 3]), vdims=("x_count", "Count"))
+        assert_element_equal(op_hist, hist)
+
+        ds = hv.Dataset([0, 1, 2, 3], ["x"])
+        op_ds_hist = histogram(ds, dimension="x", bins=(0, 1, 4), normed=False)
+        expected_ds_hist = hv.Histogram(([0, 1, 4], [1, 3]), kdims="x", vdims=("x_count", "Count"))
+        assert_element_equal(op_ds_hist, expected_ds_hist)
+
     def test_points_histogram_cumulative(self):
         arr = np.arange(4)
         points = hv.Points(arr)

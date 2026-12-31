@@ -992,7 +992,7 @@ class histogram(Operation):
         if isinstance(self.p.bins, str):
             bin_data = cp.asnumpy(data) if is_cupy else data
             edges = np.histogram_bin_edges(bin_data, bins=self.p.bins)
-        elif isinstance(self.p.bins, (list, np.ndarray)):
+        elif isinstance(self.p.bins, (list, tuple, np.ndarray)):
             edges = self.p.bins
             if isdatetime(edges):
                 edges = edges.astype("datetime64[ns]").astype("int64")
