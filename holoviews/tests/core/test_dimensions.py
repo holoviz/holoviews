@@ -4,6 +4,8 @@ Test cases for Dimension and Dimensioned object behaviour.
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -305,3 +307,34 @@ class DimensionedTest:
         dimensioned = Dimensioned("Arbitrary Data", kdims=["x"])
         redimensioned = dimensioned.redim.cyclic(x=True)
         assert redimensioned.kdims[0].cyclic == True
+
+
+class StrictDimensionSelectTest:
+    # Selection must not compare Dimension objects with name strings.
+
+    def test_select_with_strict_dimension(self):
+        class StrictDim(hv.Dimension):
+            def __eq__(self, other):
+                if isinstance(other, str):
+                    warnings.warn(
+                        "StrictDim compared with string",
+                        DeprecationWarning,
+                        stacklevel=2,
+                    )
+                return super().__eq__(other)
+
+            __hash__ = hv.Dimension.__hash__
+
+        x, y = StrictDim("x"), StrictDim("y")
+        ds = hv.Dataset(([0, 1, 2], [10, 20, 30]), kdims=[x], vdims=["v"])
+        img = hv.Image(np.arange(9).reshape(3, 3), kdims=[x, y])
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert len(ds[0:2]) == 2
+            assert len(ds.select({x: (0, 2)})) == 2
+            assert len(ds.select(x=(0, 2))) == 2
+            assert list(ds["x"]) == [0, 1, 2]
+            assert len(ds[0:2, "v"]) == 2
+            img.select(x=(0, 1))
+            img.select({x: (0, 1)})

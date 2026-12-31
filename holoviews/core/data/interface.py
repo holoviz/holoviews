@@ -537,7 +537,7 @@ class Interface(param.Parameterized):
             (not isinstance(sel, (tuple, slice, set, list)) and not callable(sel))
             for sel in selection.values()
         )
-        all_kdims = all(d in selected for d in dataset.kdims)
+        all_kdims = all(d.name in selected for d in dataset.kdims)
         return all_scalar and all_kdims
 
     @classmethod
