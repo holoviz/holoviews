@@ -338,3 +338,4 @@ class StrictDimensionSelectTest:
             assert len(ds[0:2, "v"]) == 2
             img.select(x=(0, 1))
             img.select({x: (0, 1)})
+            
