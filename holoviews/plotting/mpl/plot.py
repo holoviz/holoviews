@@ -49,8 +49,16 @@ def _rc_context(rcparams):
     try:
         yield
     finally:
+        # The inline backend turns on interactive mode when the first figure
+        # imports it; keep that, as matplotlib's rc_context does for "backend".
+        kept = {
+            key: dict.__getitem__(mpl.rcParams, key)
+            for key in ("backend", "interactive")
+            if key not in rcparams
+        }
         mpl.rcParams.clear()
         mpl.rcParams.update(old_rcparams)
+        dict.update(mpl.rcParams, kept)
 
 
 def mpl_rc_context(f):

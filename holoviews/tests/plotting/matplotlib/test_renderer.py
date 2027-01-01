@@ -309,6 +309,44 @@ def test_backend_jupyter_default(cell_code):
     assert output == "module://matplotlib_inline.backend_inline"
 
 
+@jupyter_skip
+@pytest.mark.skipif(sys.platform == "win32", reason="zmq does not work with Proactor event loop")
+def test_plain_matplotlib_displays_after_holoviews_render():
+    import nbformat
+    from nbclient import NotebookClient
+
+    cells = [
+        'import holoviews as hv\nhv.extension("matplotlib")',
+        "hv.Curve([1, 2, 3])",
+        "import matplotlib.pyplot as plt\nplt.plot([1, 2, 3])",
+    ]
+    nb = nbformat.v4.new_notebook()
+    nb.cells = [nbformat.v4.new_code_cell(code) for code in cells]
+
+    NotebookClient(nb).execute()
+
+    outputs = nb.cells[-1].outputs
+    assert any("image/png" in output.get("data", {}) for output in outputs)
+
+
+def test_rc_context_keeps_interactive_mode_set_inside():
+    import matplotlib as mpl
+
+    from holoviews.plotting.mpl.plot import _rc_context
+
+    was_interactive = mpl.is_interactive()
+    linewidth = mpl.rcParams["lines.linewidth"]
+    try:
+        mpl.interactive(False)
+        with _rc_context({"lines.linewidth": linewidth + 1}):
+            # The inline backend does this when the first figure imports it
+            mpl.interactive(True)
+        assert mpl.is_interactive()
+        assert mpl.rcParams["lines.linewidth"] == linewidth
+    finally:
+        mpl.interactive(was_interactive)
+
+
 class TestHighDPI:
     def setup_method(self):
         self.renderer = MPLRenderer.instance()
