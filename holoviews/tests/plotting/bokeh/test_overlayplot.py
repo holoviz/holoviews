@@ -571,3 +571,85 @@ class TestLegends(TestBokehPlot):
         assert sp2.handles["glyph_renderer"].visible
         assert sp3.handles["cds"].data["xs"][0].min() == -4
         assert not sp3.handles["glyph_renderer"].visible
+
+    def test_overlay_categorical_color_encoded_points_legend_subset(self):
+        cmap = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728"]
+        p1 = hv.Points(
+            {"x": [1, 2, 3, 4], "y": [1, 2, 3, 4], "yr": ["70", "71", "72", "73"]},
+            ["x", "y"],
+            ["yr"],
+        ).opts(color=hv.dim("yr"), show_legend=True, cmap=cmap)
+        p2 = hv.Points(
+            {"x": [5, 6], "y": [5, 6], "yr": ["72", "73"]},
+            ["x", "y"],
+            ["yr"],
+        ).opts(color=hv.dim("yr"), show_legend=True, cmap=cmap)
+
+        plot = bokeh_renderer.get_plot(p1 * p2)
+        items = plot.state.legend[0].items
+        assert [property_to_dict(item.label) for item in items] == [
+            {"value": "70"},
+            {"value": "71"},
+            {"value": "72"},
+            {"value": "73"},
+        ]
+        for item in items:
+            assert len(item.renderers) == 1
+            r = item.renderers[0]
+            assert r.data_source.data["color"][item.index] == property_to_dict(item.label)["value"]
+
+    def test_overlay_categorical_color_encoded_points_legend_disjoint(self):
+        cmap = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b"]
+        p1 = hv.Points(
+            {"x": [1, 2, 3, 4], "y": [1, 2, 3, 4], "yr": ["70", "71", "72", "73"]},
+            ["x", "y"],
+            ["yr"],
+        ).opts(color=hv.dim("yr"), show_legend=True, cmap=cmap)
+        p2 = hv.Points(
+            {"x": [5, 6], "y": [5, 6], "yr": ["79", "80"]},
+            ["x", "y"],
+            ["yr"],
+        ).opts(color=hv.dim("yr"), show_legend=True, cmap=cmap)
+
+        plot = bokeh_renderer.get_plot(p1 * p2)
+        items = plot.state.legend[0].items
+        assert [property_to_dict(item.label) for item in items] == [
+            {"value": "70"},
+            {"value": "71"},
+            {"value": "72"},
+            {"value": "73"},
+            {"value": "79"},
+            {"value": "80"},
+        ]
+        for item in items:
+            assert len(item.renderers) == 1
+            r = item.renderers[0]
+            assert r.data_source.data["color"][item.index] == property_to_dict(item.label)["value"]
+
+    def test_overlay_categorical_color_encoded_link_selections_legend(self):
+        cmap = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728"]
+        pts = hv.Points(
+            {"x": [1, 2, 3, 4], "y": [1, 2, 3, 4], "yr": ["70", "71", "72", "73"]},
+            ["x", "y"],
+            ["yr"],
+        ).opts(color=hv.dim("yr"), show_legend=True, cmap=cmap)
+        ls = hv.link_selections.instance()
+        plot = bokeh_renderer.get_plot(ls(pts))
+
+        for expr in (None, hv.dim("x") >= 3, hv.dim("x") > 10):
+            if expr is not None:
+                ls.selection_expr = expr
+            items = plot.state.legend[0].items
+            assert [property_to_dict(item.label) for item in items] == [
+                {"value": "70"},
+                {"value": "71"},
+                {"value": "72"},
+                {"value": "73"},
+            ]
+            for item in items:
+                assert len(item.renderers) == 1
+                r = item.renderers[0]
+                assert (
+                    r.data_source.data["color"][item.index]
+                    == property_to_dict(item.label)["value"]
+                )
