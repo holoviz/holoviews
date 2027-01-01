@@ -41,11 +41,8 @@ def preprocess(function):
 
     def inner(*args, **kwargs):
         self = args[0]
-        self.param._BATCH_WATCH = True
-        function(*args, **kwargs)
-        self.param._BATCH_WATCH = False
-        self.param._watchers = []
-        self.param._events = []
+        with param.parameterized.discard_events(self):
+            function(*args, **kwargs)
 
     return inner
 
