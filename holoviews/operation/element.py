@@ -1257,7 +1257,7 @@ class interpolate_curve(Operation):
     @classmethod
     def pts_to_prestep(cls, x, values):
         size = max(2 * len(x) - 1, 0)
-        steps = np.zeros(size)
+        steps = np.empty(size, dtype=cls._get_dtype(x))
         value_steps = tuple(np.empty(size, dtype=cls._get_dtype(v)) for v in values)
 
         steps[0::2] = x
@@ -1291,7 +1291,7 @@ class interpolate_curve(Operation):
     @classmethod
     def pts_to_poststep(cls, x, values):
         size = max(2 * len(x) - 1, 0)
-        steps = np.zeros(size)
+        steps = np.empty(size, dtype=cls._get_dtype(x))
         value_steps = tuple(np.empty(size, dtype=cls._get_dtype(v)) for v in values)
 
         steps[0::2] = x

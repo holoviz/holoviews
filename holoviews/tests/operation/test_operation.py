@@ -447,6 +447,19 @@ class OperationTests:
         # Should not error
         hv.renderer("matplotlib").get_plot(hists)
 
+    @pytest.mark.parametrize("dtype", ["string", "category"])
+    @pytest.mark.parametrize(
+        ("interpolation", "expected"),
+        [
+            ("steps-pre", [("Mon", 1), ("Mon", 3), ("Tue", 3)]),
+            ("steps-post", [("Mon", 1), ("Tue", 1), ("Tue", 3)]),
+        ],
+    )
+    def test_interpolate_curve_categorical(self, dtype, interpolation, expected):
+        df = pd.DataFrame({"x": pd.Series(["Mon", "Tue"], dtype=dtype), "y": [1, 3]})
+        interpolated = interpolate_curve(hv.Curve(df), interpolation=interpolation)
+        assert_element_equal(interpolated, hv.Curve(expected))
+
     def test_interpolate_curve_pre(self):
         interpolated = interpolate_curve(hv.Curve([0, 0.5, 1]), interpolation="steps-pre")
         curve = hv.Curve([(0, 0), (0, 0.5), (1, 0.5), (1, 1), (2, 1)])
