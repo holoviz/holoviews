@@ -1718,7 +1718,7 @@ class ElementPlot(BokehPlot, GenericElementPlot):
                 ratio = self.data_aspect or 1
                 if self.aspect == "square":
                     frame_aspect = 1
-                elif self.aspect and self.aspect != "equal":
+                elif isinstance(self.aspect, (int, float)):
                     frame_aspect = self.aspect
                 elif plot.frame_height and plot.frame_width:
                     frame_aspect = plot.frame_height / plot.frame_width
@@ -2063,7 +2063,7 @@ class ElementPlot(BokehPlot, GenericElementPlot):
             return yspan / xspan
         elif self.aspect == "square":
             return 1
-        elif self.aspect is not None:
+        elif isinstance(self.aspect, (int, float)):
             return self.aspect
         elif self.width is not None and self.height is not None:
             return self.width / self.height if self.height else 0
