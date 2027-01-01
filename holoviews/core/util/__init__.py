@@ -498,7 +498,13 @@ def validate_dynamic_argspec(callback, kdims, streams):
     kwargs = argspec.args[-len(defaults) :]
 
     if argspec.keywords is None:
-        unassigned_streams = set(stream_params) - set(argspec.args)
+        optional = {k for s in streams for k in s._optional_contents}
+        unassigned_streams = set(stream_params) - set(argspec.args) - optional
+        # A stream with only optional parameters needs at least one accepted
+        for s in streams:
+            names = [k for k in s._lazy_contents if k in stream_params]
+            if names and set(names) <= optional and not set(names) & set(argspec.args):
+                unassigned_streams |= set(names)
         if unassigned_streams:
             unassigned = ",".join(unassigned_streams)
             raise KeyError(
@@ -1922,10 +1928,11 @@ def stream_parameters(streams, no_duplicates=True, exclude=None):
 
     param_groups = {}
     for s in streams:
-        if not s.contents and isinstance(s.hashkey, dict):
+        contents = s._lazy_contents
+        if not contents and isinstance(s.hashkey, dict):
             param_groups[s] = list(s.hashkey)
         else:
-            param_groups[s] = list(s.contents)
+            param_groups[s] = list(contents)
 
     if no_duplicates:
         seen, clashes = {}, []
@@ -1971,7 +1978,7 @@ def unbound_dimensions(streams, kdims, no_duplicates=True):
 
 def wrap_tuple_streams(unwrapped, kdims, streams):
     """Fills in tuple keys with dimensioned stream values as appropriate."""
-    param_groups = [(s.contents.keys(), s) for s in streams]
+    param_groups = [(s._lazy_contents.keys(), s) for s in streams]
     pairs = [(name, s) for (group, s) in param_groups for name in group]
     substituted = []
     for pos, el in enumerate(wrap_tuple(unwrapped)):

@@ -13,7 +13,7 @@ from types import FunctionType
 import numpy as np
 import param
 
-from ..streams import Params, Stream, streams_list_from_dict
+from ..streams import Params, Stream, _callback_kwargs, streams_list_from_dict
 from ..util.warnings import HoloviewsUserWarning, warn
 from . import traversal, util
 from .accessors import Opts, Redim
@@ -1074,7 +1074,7 @@ class DynamicMap(HoloMap):
 
         streams = []
         for stream in self.streams:
-            contents = stream.contents
+            contents = stream._lazy_contents
             applicable_kws = {k: v for k, v in kwargs.items() if k in set(contents.keys())}
             if not applicable_kws and contents:
                 continue
@@ -1099,7 +1099,7 @@ class DynamicMap(HoloMap):
 
         # Additional validation needed to ensure kwargs don't clash
         kdims = [kdim.name for kdim in self.kdims]
-        kwarg_items = [s.contents.items() for s in self.streams]
+        kwarg_items = [s._lazy_contents.items() for s in self.streams]
         hash_items = tuple(tuple(sorted(s.hashkey.items())) for s in self.streams) + args
         flattened = [(k, v) for kws in kwarg_items for (k, v) in kws if k not in kdims]
 
@@ -1112,6 +1112,7 @@ class DynamicMap(HoloMap):
         else:
             kwargs = dict(flattened)
         if not isinstance(self.callback, Generator):
+            kwargs = dict(_callback_kwargs(self.callback.callable, kwargs))
             kwargs["_memoization_hash_"] = hash_items
 
         with dynamicmap_memoization(self.callback, self.streams):

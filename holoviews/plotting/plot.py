@@ -31,7 +31,7 @@ from ..core.spaces import DynamicMap, HoloMap, get_nested_streams
 from ..core.util import dtype_kind, isfinite, stream_parameters, unique_iterator
 from ..element import Graph, Table
 from ..selection import NoOpSelectionDisplay
-from ..streams import RangeX, RangeXY, RangeY, Stream
+from ..streams import RangeX, RangeXY, RangeY, Stream, _receives_lazy_values
 from ..util.transform import dim
 from .util import (
     attach_streams,
@@ -218,6 +218,7 @@ class Plot(param.Parameterized):
     def _session_destroy(self, session_context):
         self.cleanup()
 
+    @_receives_lazy_values
     def refresh(self, **kwargs):
         """Refreshes the plot by rerendering it and then pushing
         the updated data if the plot has an associated Comm.
@@ -246,7 +247,7 @@ class Plot(param.Parameterized):
             dim_streams = [
                 stream
                 for stream in self.streams
-                if any(c in self.dimensions for c in stream.contents)
+                if any(c in self.dimensions for c in stream._lazy_contents)
             ]
             stream_params = stream_parameters(dim_streams)
             key = tuple(
