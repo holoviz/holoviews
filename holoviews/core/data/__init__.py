@@ -675,19 +675,19 @@ class Dataset(Element, metaclass=PipelineMeta):
         """
         from ...util.transform import dim
 
-        dimensions = self.dimensions()
-        ndims = len(dimensions)
-        sel_dims = (*dimensions, "selection_mask")
         if isinstance(selection_expr, Mapping):
             if selection:
                 raise ValueError("""\
                 Selections may be supplied as keyword arguments or as a positional
                 argument, never both.""")
-            selection = {
-                self.get_dimension(dim, strict=True).name: v
-                for dim, v in selection_expr.items()
-                if dim in sel_dims or (isinstance(dim, int) and dim < ndims)
-            }
+            selection = {}
+            for dim, v in selection_expr.items():
+                if isinstance(dim, str) and dim == "selection_mask":
+                    selection[dim] = v
+                elif isinstance(dim, (str, int, Dimension)):
+                    dim_obj = self.get_dimension(dim)
+                    if dim_obj is not None:
+                        selection[dim_obj.name] = v
             selection_expr = None
         elif selection_expr is not None and not isinstance(selection_expr, dim):
             raise ValueError("""\
@@ -695,11 +695,15 @@ class Dataset(Element, metaclass=PipelineMeta):
             holoviews.util.transform.dim expression. Use the selection_specs keyword
             argument to specify a selection specification""")
         elif selection:
-            selection = {
-                dim: sel
-                for dim, sel in selection.items()
-                if dim in sel_dims or (isinstance(dim, int) and dim < ndims)
-            }
+            resolved = {}
+            for dim, sel in selection.items():
+                if dim == "selection_mask":
+                    resolved[dim] = sel
+                else:
+                    dim_obj = self.get_dimension(dim)
+                    if dim_obj is not None:
+                        resolved[dim_obj.name] = sel
+            selection = resolved
 
         if selection_specs is not None and not isinstance(selection_specs, (list, tuple)):
             selection_specs = [selection_specs]
@@ -805,16 +809,19 @@ class Dataset(Element, metaclass=PipelineMeta):
         if not isinstance(key, tuple):
             key = (key,)
         value_select = None
-        if len(key) == 1 and key[0] in self.dimensions():
-            return self.dimension_values(key[0])
-        elif len(key) == self.ndims + 1 and key[self.ndims] in self.dimensions():
-            selection = dict(zip(self.dimensions("key", label=True), key, strict=False))
-            value_select = key[self.ndims]
-        elif len(key) == self.ndims + 1 and isinstance(key[self.ndims], (Dimension, str)):
-            raise IndexError(f"{key[self.ndims]!r} is not an available value dimension")
+        if len(key) == 1 and isinstance(key[0], (Dimension, str)):
+            dim_obj = self.get_dimension(key[0])
+            if dim_obj is not None:
+                return self.dimension_values(dim_obj)
+        if len(key) == self.ndims + 1 and isinstance(key[self.ndims], (Dimension, str)):
+            if self.get_dimension(key[self.ndims]) is not None:
+                selection = dict(zip(self.dimensions("key"), key, strict=False))
+                value_select = self.get_dimension(key[self.ndims])
+            else:
+                raise IndexError(f"{key[self.ndims]!r} is not an available value dimension")
         else:
-            selection = dict(zip(self.dimensions(label=True), key, strict=False))
-        data = self.select(**selection)
+            selection = dict(zip(self.dimensions(), key, strict=False))
+        data = self.select(selection)
         if value_select:
             if data.shape[0] == 1:
                 return data[value_select][0]

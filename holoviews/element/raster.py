@@ -473,11 +473,12 @@ class Image(Selection2DExpr, Dataset, Raster, SheetCoordinateSystem):
         if selection_specs and not any(self.matches(sp) for sp in selection_specs):
             return self
 
-        selection = {
-            self.get_dimension(k, strict=True).name: slice(*sel) if isinstance(sel, tuple) else sel
-            for k, sel in selection.items()
-            if k in self.kdims
-        }
+        resolved = {}
+        for k, sel in selection.items():
+            dim_obj = self.get_dimension(k)
+            if dim_obj is not None and dim_obj in self.kdims:
+                resolved[dim_obj.name] = slice(*sel) if isinstance(sel, tuple) else sel
+        selection = resolved
         coords = tuple(
             selection[kd.name] if kd.name in selection else slice(None) for kd in self.kdims
         )
