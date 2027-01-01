@@ -198,6 +198,7 @@ class Apply(metaclass=AccessorPipelineMeta):
         dependent_kws = any(
             (isinstance(val, FunctionType) and hasattr(val, "_dinfo"))
             or util.is_param_method(val, has_deps=True)
+            or isinstance(val, param.rx)
             for val in kwargs.values()
         )
 

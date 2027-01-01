@@ -125,7 +125,7 @@ def streams_list_from_dict(streams):
         if isinstance(v, param.Parameter) and v.owner is not None:
             params[k] = v
             continue
-        deps = param.parameterized.resolve_ref(v, recursive=True)
+        deps = util._reference_inputs(v, recursive=True)
         if deps:
             refs[k] = v
         else:
@@ -304,6 +304,8 @@ class Stream(param.Parameterized):
                 if not hasattr(s, "_dinfo"):
                     continue
                 s = ParamMethod(s)
+            elif util._has_rx_inputs(s):
+                s = Params(parameters=[], watch_only=True, _watch_ref=s)
             elif isinstance(s, FunctionType) and hasattr(s, "_dinfo"):
                 deps = s._dinfo
                 dep_params = list(deps["dependencies"]) + list(deps.get("kw", {}).values())
@@ -316,7 +318,7 @@ class Stream(param.Parameterized):
                 else:
                     invalid.append(s)
                     continue
-            if isinstance(s, Params):
+            if isinstance(s, Params) and s._watch_ref is None:
                 pid = id(s.parameterized)
                 overlap = set(s.parameters) & parameterizeds[pid]
                 if overlap:
@@ -762,6 +764,15 @@ class ParamRefs(Stream):
         if not watch:
             return
 
+        if hasattr(param.parameterized, "watch_ref"):
+            inputs = [
+                dep
+                for ref in self.refs.values()
+                for dep in util._reference_inputs(ref, recursive=self.recursive)
+            ]
+            self._watchers = param.parameterized.watch_ref(inputs, self._watcher, recursive=True)
+            return
+
         # Collect all dependencies of the provided references
         parameters = []
         for ref in self.refs.values():
@@ -778,7 +789,10 @@ class ParamRefs(Stream):
     def unwatch(self):
         """Stop watching parameters."""
         for watcher in self._watchers:
-            watcher.inst.param.unwatch(watcher)
+            if hasattr(watcher, "remove"):
+                watcher.remove()
+            else:
+                watcher.inst.param.unwatch(watcher)
         self._watchers.clear()
 
     def _watcher(self, *events):
@@ -809,6 +823,15 @@ class ParamRefs(Stream):
         pass
 
 
+class _StreamParameters(param.List):
+    """Keep the source parameter list available for introspection on demand."""
+
+    def __get__(self, obj, objtype=None):
+        if obj is not None and obj._watch_ref is not None:
+            return param.parameterized.resolve_ref(obj._watch_ref)
+        return super().__get__(obj, objtype)
+
+
 class Params(Stream):
     """A Stream that watches the changes in the parameters of the supplied
     Parameterized objects and triggers when they change.
@@ -823,7 +846,9 @@ class Params(Stream):
         doc="Parameterized instance to watch for parameter changes.",
     )
 
-    parameters = param.List(
+    _watch_ref = None
+
+    parameters = _StreamParameters(
         default=[],
         constant=True,
         doc="Parameters on the parameterized to watch.",
@@ -835,6 +860,7 @@ class Params(Stream):
         parameters: Sequence[param.Parameter | str] | None = None,
         watch: bool = True,
         watch_only: bool = False,
+        _watch_ref=None,
         **params,
     ) -> None:
 
@@ -875,7 +901,10 @@ class Params(Stream):
         self._memoize_counter = 0
         self._events = []
         self._watchers = []
-        if watch:
+        self._watch_ref = _watch_ref
+        if watch and _watch_ref is not None and hasattr(param.parameterized, "watch_ref"):
+            self._watchers = param.parameterized.watch_ref(_watch_ref, self._watcher)
+        elif watch:
             # Subscribe to parameters
             keyfn = lambda x: id(x.owner)
             for _, group in groupby(sorted(parameters, key=keyfn), key=keyfn):
@@ -886,7 +915,10 @@ class Params(Stream):
     def unwatch(self):
         """Stop watching parameters."""
         for watcher in self._watchers:
-            watcher.inst.param.unwatch(watcher)
+            if hasattr(watcher, "remove"):
+                watcher.remove()
+            else:
+                watcher.inst.param.unwatch(watcher)
         self._watchers.clear()
 
     @classmethod
@@ -935,11 +967,14 @@ class Params(Stream):
             self._events = []
 
     def _on_trigger(self):
-        if any(e.type == "triggered" for e in self._events):
+        # A watch-only reference contributes no parameter values to the key.
+        if self._watch_ref is not None or any(e.type == "triggered" for e in self._events):
             self._memoize_counter += 1
 
     @property
     def hashkey(self):
+        if self._watch_ref is not None:
+            return {"_memoize_key": self._memoize_counter}
         hashkey = {}
         for p in self.parameters:
             pkey = (p.owner, p.name)
@@ -995,12 +1030,6 @@ class ParamMethod(Params):
         doc="Parameterized instance to watch for parameter changes.",
     )
 
-    parameters = param.List(
-        default=[],
-        constant=True,
-        doc="Parameters on the parameterized to watch.",
-    )
-
     def __init__(self, parameterized, parameters=None, watch=True, **params):
         if not util.is_param_method(parameterized):
             raise ValueError(
@@ -1009,7 +1038,10 @@ class ParamMethod(Params):
             )
         method = parameterized
         parameterized = util.get_method_owner(parameterized)
-        if not parameters:
+        if not parameters and util._has_rx_inputs(method):
+            params["_watch_ref"] = method
+            parameters = []
+        elif not parameters:
             parameters = [p.pobj for p in parameterized.param.method_dependencies(method.__name__)]
 
         params["watch_only"] = True
