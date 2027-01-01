@@ -6,6 +6,7 @@ server-side or in Javascript in the Jupyter notebook (client-side).
 
 from __future__ import annotations
 
+import inspect
 import typing as t
 import weakref
 from collections import defaultdict
@@ -115,6 +116,69 @@ def triggering_streams(streams):
     finally:
         for stream in streams:
             stream._triggering = False
+
+
+# param >= 2.5 can resolve an rx node to a private change trigger instead of
+# its flattened upstream parameters, so watchers need not rewatch on redefine.
+_LOCAL_REFS = "local" in inspect.signature(param.parameterized.resolve_ref).parameters
+# Typed loosely since released param lacks the feature-detected ``local`` argument.
+_resolve_ref: t.Callable[..., t.Any] = param.parameterized.resolve_ref
+
+
+def _resolve_both(ref, recursive=False):
+    """Return ``(local, flat)``: the parameters to watch for ``ref`` and its
+    flattened upstream parameters, which decide linking and sources.
+    """
+    flat = param.parameterized.resolve_ref(ref, recursive=recursive)
+    if not _LOCAL_REFS:
+        return flat, flat
+    return _resolve_ref(ref, recursive=recursive, local=True), flat
+
+
+def _rx_node(trigger):
+    """Return the rx node owning a local change trigger, if param records it.
+
+    A bind exposes no rx node itself, only the triggers of the nodes it reads,
+    so this back-reference is the only way to find them. It is set by
+    holoviz/param#1276; without it binds over rx are not tracked for redefine
+    and keep the ``linked`` state they had when created.
+    """
+    node_ref = getattr(trigger.owner, "_rx_node", None)
+    return node_ref() if node_ref is not None else None
+
+
+def _is_linked(parameters):
+    return any(isinstance(p.owner, (LinkedStream, Params)) and p.owner.linked for p in parameters)
+
+
+def _iter_rx(ref, recursive=False):
+    """Yield the rx nodes in ``ref`` that may notify of a redefinition."""
+    if isinstance(ref, param.rx):
+        yield ref
+    elif recursive and isinstance(ref, (list, tuple, set)):
+        for v in ref:
+            yield from _iter_rx(v, recursive)
+    elif recursive and isinstance(ref, dict):
+        for kv in ref.items():
+            for v in kv:
+                yield from _iter_rx(v, recursive)
+
+
+def _local_params_stream(ref):
+    """Return a Params stream watching only the local change triggers of an
+    rx-backed ref, or None when they match the flattened dependencies.
+    """
+    if not _LOCAL_REFS:
+        return None
+    local, flat = _resolve_both(ref)
+    if not local or local == flat:
+        return None
+    # The values flow through the ref itself, the trigger only signals change.
+    stream = Params(parameters=local, watch_only=True, linked=_is_linked(flat))
+    # Linked streams upstream of the ref still need their source set.
+    stream._upstream_parameters = flat
+    stream._track_redefine(ref, local)
+    return stream
 
 
 def streams_list_from_dict(streams):
@@ -304,6 +368,8 @@ class Stream(param.Parameterized):
                 if not hasattr(s, "_dinfo"):
                     continue
                 s = ParamMethod(s)
+            elif (local := _local_params_stream(s)) is not None:
+                s = local
             elif isinstance(s, FunctionType) and hasattr(s, "_dinfo"):
                 deps = s._dinfo
                 dep_params = list(deps["dependencies"]) + list(deps.get("kw", {}).values())
@@ -743,7 +809,29 @@ class Buffer(Pipe):
         return {"hash": (self._count, self._memoize_counter)}
 
 
-class ParamRefs(Stream):
+class _ParamWatcherMixin:
+    """Shared watcher and rx redefine handle bookkeeping."""
+
+    _watchers: list[t.Any]
+    _redefine_handles: list[t.Any]
+
+    def _on_redefine(self, node):
+        raise NotImplementedError
+
+    def _add_redefine_handle(self, node):
+        self._redefine_handles.append(node.rx.on_redefine(self._on_redefine))
+
+    def unwatch(self):
+        """Stop watching parameters."""
+        for watcher in self._watchers:
+            watcher.inst.param.unwatch(watcher)
+        self._watchers.clear()
+        for handle in self._redefine_handles:
+            handle.unregister()
+        self._redefine_handles.clear()
+
+
+class ParamRefs(_ParamWatcherMixin, Stream):
     """
     ParamRefs accepts a dictionary of parameter references, watching
     their dependencies and returning their resolved values.
@@ -756,17 +844,34 @@ class ParamRefs(Stream):
     refs = param.Dict(doc="Dictionary of references", constant=True)
 
     def __init__(self, refs=None, watch=True, **params):
-        super().__init__(refs=refs or {}, **params)
+        refs = refs or {}
+        recursive = params.get("recursive", False)
+        resolved = [_resolve_both(r, recursive) for r in refs.values()]
+        if "linked" not in params:
+            params["linked"] = any(_is_linked(flat) for _, flat in resolved)
+        super().__init__(refs=refs, **params)
         self._memoize_counter = 0
         self._watchers = []
+        self._redefine_handles = []
         if not watch:
             return
-
-        # Collect all dependencies of the provided references
         parameters = []
-        for ref in self.refs.values():
-            prefs = param.parameterized.resolve_ref(ref, recursive=self.recursive)
-            parameters += [p for p in prefs if p not in parameters]
+        for local, _ in resolved:
+            parameters += [p for p in local if p not in parameters]
+        self._subscribe(parameters)
+        if _LOCAL_REFS:
+            for ref in self.refs.values():
+                for node in _iter_rx(ref, self.recursive):
+                    self._add_redefine_handle(node)
+
+    def _on_redefine(self, node):
+        # The watched change triggers survive a redefine, only the upstream
+        # parameters that decide linking can change.
+        self.linked = any(
+            _is_linked(_resolve_both(ref, self.recursive)[1]) for ref in self.refs.values()
+        )
+
+    def _subscribe(self, parameters):
 
         # Subscribe to parameters
         keyfn = lambda x: id(x.owner)
@@ -774,12 +879,6 @@ class ParamRefs(Stream):
             group = list(group)
             watcher = group[0].owner.param.watch(self._watcher, [p.name for p in group])
             self._watchers.append(watcher)
-
-    def unwatch(self):
-        """Stop watching parameters."""
-        for watcher in self._watchers:
-            watcher.inst.param.unwatch(watcher)
-        self._watchers.clear()
 
     def _watcher(self, *events):
         try:
@@ -809,7 +908,7 @@ class ParamRefs(Stream):
         pass
 
 
-class Params(Stream):
+class Params(_ParamWatcherMixin, Stream):
     """A Stream that watches the changes in the parameters of the supplied
     Parameterized objects and triggers when they change.
 
@@ -875,6 +974,7 @@ class Params(Stream):
         self._memoize_counter = 0
         self._events = []
         self._watchers = []
+        self._redefine_handles = []
         if watch:
             # Subscribe to parameters
             keyfn = lambda x: id(x.owner)
@@ -883,11 +983,37 @@ class Params(Stream):
                 watcher = group[0].owner.param.watch(self._watcher, [p.name for p in group])
                 self._watchers.append(watcher)
 
-    def unwatch(self):
-        """Stop watching parameters."""
-        for watcher in self._watchers:
-            watcher.inst.param.unwatch(watcher)
-        self._watchers.clear()
+    def _track_redefine(self, ref, local):
+        """Recompute ``linked`` and upstream sources when an rx node in
+        ``ref`` is redefined; the watched change triggers stay the same.
+        """
+        nodes = list(_iter_rx(ref))
+        # A bind exposes no rx node of its own, but its triggers point back
+        # to the nodes it reads.
+        for p in local:
+            node = _rx_node(p)
+            if node is not None and all(node is not n for n in nodes):
+                nodes.append(node)
+        self._redefine_ref = ref
+        self._redefine_nodes = [weakref.ref(node) for node in nodes]
+        for node in nodes:
+            if hasattr(node.rx, "on_redefine"):
+                self._add_redefine_handle(node)
+
+    def _on_redefine(self, node):
+        # A bind's own resolve_ref is fixed at bind time, so also read the
+        # current dependencies of the nodes it reads.
+        flat = list(_resolve_both(self._redefine_ref)[1])
+        for node_ref in self._redefine_nodes:
+            if (n := node_ref()) is not None:
+                flat += [p for p in n.rx.dependencies if p not in flat]
+        self._upstream_parameters = flat
+        self.linked = _is_linked(flat)
+        if self.source is None:
+            return
+        for p in flat:
+            if isinstance(p.owner, Stream) and p.owner.source is None:
+                p.owner.source = self.source
 
     @classmethod
     def from_params(cls, params, **kwargs):
