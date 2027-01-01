@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import logging
 from io import BytesIO
+from itertools import product
 
 import bokeh
 import param
@@ -114,10 +115,14 @@ class BokehRenderer(Renderer):
             else:
                 webdriver = state.webdriver
 
-            nframes = len(plot)
+            keys = (
+                list(product(*(d.values for d in plot.dimensions)))
+                if plot.dynamic and plot.dimensions and all(d.values for d in plot.dimensions)
+                else range(len(plot))
+            )
             frames = []
-            for i in range(nframes):
-                plot.update(i)
+            for key in keys:
+                plot.update(key)
                 img = get_screenshot_as_png(plot.state, driver=webdriver)
                 frames.append(img)
             if state.webdriver is not None:

@@ -213,6 +213,45 @@ class MPLRendererTest:
         (_, y) = artist.get_data()
         assert y[0] == 3
 
+    def test_save_dynamicmap_gif_and_png(self, tmp_path):
+        dmap = hv.DynamicMap(
+            lambda t: hv.Image(np.full((4, 4), float(t))),
+            kdims=["t"],
+        ).redim.values(t=[1, 2, 3])
+
+        gif_path = tmp_path / "air.gif"
+        hv.save(dmap, str(gif_path), backend="matplotlib")
+        assert gif_path.exists()
+        assert not (tmp_path / "air.gif.html").exists()
+        with Image.open(gif_path) as img:
+            assert img.format == "GIF"
+            assert getattr(img, "n_frames", 1) == 3
+
+        png_path = tmp_path / "air.png"
+        hv.save(dmap, str(png_path), backend="matplotlib")
+        assert png_path.exists()
+        assert not (tmp_path / "air.png.html").exists()
+        with Image.open(png_path) as img:
+            assert img.format == "PNG"
+
+        html_path = tmp_path / "air.html"
+        hv.save(dmap, str(html_path), backend="matplotlib")
+        assert html_path.exists()
+        assert "<html" in html_path.read_text(encoding="utf-8").lower()
+
+    @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not available")
+    def test_save_dynamicmap_mp4(self, tmp_path):
+        dmap = hv.DynamicMap(
+            lambda t: hv.Image(np.full((4, 4), float(t))),
+            kdims=["t"],
+        ).redim.values(t=[1, 2, 3])
+
+        mp4_path = tmp_path / "air.mp4"
+        hv.save(dmap, str(mp4_path), backend="matplotlib")
+        assert mp4_path.exists()
+        assert not (tmp_path / "air.mp4.html").exists()
+        assert mp4_path.stat().st_size > 0
+
 
 class TestAnimationBbox:
     """Test that matplotlib animations are not clipped"""
