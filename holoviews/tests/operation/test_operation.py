@@ -301,6 +301,47 @@ class OperationTests:
         hist = hv.Histogram(([0, 1, 2, 3], [1, 2, 4]), vdims=("x_count", "Count"))
         assert_element_equal(op_hist, hist)
 
+    @pytest.mark.parametrize("normed", [True, "integral"])
+    def test_histogram_cumulative_normed_unequal_bins(self, normed):
+        dataset = hv.Dataset([0.5, 1.5, 3.0, 50.0], "x")
+        op_hist = histogram(dataset, bins=[0, 1, 2, 5, 100], cumulative=True, normed=normed)
+        np.testing.assert_allclose(op_hist.dimension_values(1), [0.25, 0.5, 0.75, 1.0])
+
+    def test_histogram_cumulative_normed_datetime(self):
+        dates = np.array([dt.datetime(2017, 1, i) for i in range(1, 5)])
+        dataset = hv.Dataset(dates, "Date")
+        op_hist = histogram(dataset, num_bins=2, cumulative=True, normed=True)
+        np.testing.assert_allclose(op_hist.dimension_values(1), [0.5, 1.0])
+
+    def test_histogram_bins_estimator_uses_bin_range(self):
+        dataset = hv.Dataset(np.linspace(0, 10, 101), "x")
+        op_hist = histogram(dataset, bins="fd", bin_range=(0, 2))
+        edges = op_hist.interface.coords(op_hist, op_hist.kdims[0], edges=True)
+        assert (edges[0], edges[-1]) == (0, 2)
+
+    @pytest.mark.parametrize("groupby", [None, "g"])
+    def test_histogram_bins_estimator_datetime_bin_range(self, groupby):
+        dates = np.array([dt.datetime(2017, 1, i) for i in range(1, 9)])
+        dataset = hv.Dataset({"Date": dates, "g": ["a", "b"] * 4}, ["Date", "g"])
+        op_hist = histogram(
+            dataset, dimension="Date", bins="fd", bin_range=(dates[0], dates[4]), groupby=groupby
+        )
+        hists = list(op_hist) if groupby else [op_hist]
+        for hist in hists:
+            edges = hist.interface.coords(hist, hist.kdims[0], edges=True)
+            assert edges[0] == np.datetime64(dates[0])
+            assert edges[-1] == np.datetime64(dates[4])
+
+    @pytest.mark.parametrize("kwargs", [{"bins": "fd"}, {"num_bins": 4}])
+    @pytest.mark.parametrize("bad", [np.nan, np.inf])
+    def test_histogram_groupby_shared_range_ignores_non_finite(self, bad, kwargs):
+        values = np.array([0.0, 1.0, 2.0, bad, 4.0, 5.0, 6.0, 8.0])
+        dataset = hv.Dataset({"x": values, "g": ["a", "b"] * 4}, ["x", "g"])
+        op_hist = histogram(dataset, dimension="x", groupby="g", **kwargs)
+        for hist in op_hist:
+            edges = hist.interface.coords(hist, hist.kdims[0], edges=True)
+            assert (edges[0], edges[-1]) == (0, 8)
+
     def test_points_histogram_not_normed(self):
         points = hv.Points([float(i) for i in range(10)])
         op_hist = histogram(points, num_bins=3, normed=False)
@@ -611,6 +652,12 @@ class OperationTests:
         output = decimated.data[()].data
         pd.testing.assert_series_equal(data["x"], output["x"])
         pd.testing.assert_series_equal(data["y"], output["y"])
+
+    @pytest.mark.parametrize("max_samples", [3, 10])
+    def test_decimate_keeps_maximum_points(self, max_samples):
+        points = hv.Points([(0, 5), (1, 9), (2, 1)])
+        decimated = decimate(points, dynamic=False, max_samples=max_samples)
+        assert_element_equal(decimated, points)
 
     @pytest.mark.parametrize("steps", ["steps-post", "steps-pre", "linear", "steps-mid"])
     def test_empty_curve_interpolation(self, steps):

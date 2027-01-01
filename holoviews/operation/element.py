@@ -941,7 +941,13 @@ class histogram(Operation):
                     summary = data.select(min=col.min(), max=col.max()).collect()
                     self.p.bin_range = (summary["min"].item(), summary["max"].item())
                 else:
-                    self.p.bin_range = (data.min(), data.max())
+                    if isinstance(data, nw.Series):
+                        data = data.to_numpy()
+                    if isinstance(data, np.ndarray):
+                        # NaN and inf are not a usable range
+                        data = data[isfinite(data)]
+                    if is_dask_array(data) or len(data):
+                        self.p.bin_range = (data.min(), data.max())
             self.p.groupby = None
             return grouped.map(partial(self._process, groupby=True), Dataset)
 
@@ -991,7 +997,10 @@ class histogram(Operation):
         # Compute bins
         if isinstance(self.p.bins, str):
             bin_data = cp.asnumpy(data) if is_cupy else data
-            edges = np.histogram_bin_edges(bin_data, bins=self.p.bins)
+            bin_range = self.p.bin_range
+            if is_datetime and bin_range:
+                bin_range = np.asarray(bin_range, dtype="datetime64[ns]").astype("int64")
+            edges = np.histogram_bin_edges(bin_data, bins=self.p.bins, range=bin_range)
         elif isinstance(self.p.bins, (list, np.ndarray)):
             edges = self.p.bins
             if isdatetime(edges):
@@ -1052,6 +1061,8 @@ class histogram(Operation):
                 hist /= hist_mean
 
         hist[np.isnan(hist)] = 0
+        # Taken before datetime edges are converted back from integers
+        widths = np.diff(edges) if self.p.cumulative else None
         if is_datetime:
             edges = (edges / 1e3).astype("datetime64[us]")
 
@@ -1069,9 +1080,9 @@ class histogram(Operation):
             params["group"] = element.group
 
         if self.p.cumulative:
-            hist = np.cumsum(hist)
             if self.p.normed in (True, "integral"):
-                hist *= edges[1] - edges[0]
+                hist = hist * widths
+            hist = np.cumsum(hist)
 
         # Save off the computed bin edges so that if this operation instance
         # is used to compute another histogram, it will default to the same
@@ -1213,9 +1224,11 @@ class decimate(Operation):
         # Slice element to current ranges
         xdim, ydim = element.dimensions(label=True)[0:2]
         select_dict = {}
-        if xstart != xend:
+        # Only slice to requested ranges: the upper bound is exclusive, so
+        # slicing to the data range would drop the maximum values.
+        if self.p.x_range and xstart != xend:
             select_dict[xdim] = (xstart, xend)
-        if ystart != yend:
+        if self.p.y_range and ystart != yend:
             select_dict[ydim] = (ystart, yend)
         sliced = element.select(**select_dict) if select_dict else element
 
