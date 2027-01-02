@@ -122,3 +122,16 @@ class TestBoxWhiskerPlot(TestBokehPlot):
         legend_labels = [item.label.field for item in legend_items]
 
         assert len(legend_labels) == len(set(legend_labels))
+
+    def test_box_whisker_ndoverlay_legend(self):
+        box1 = hv.BoxWhisker([(1, 2), (1, 4)], "DUT", "y")
+        box2 = hv.BoxWhisker([(2, 9), (2, 12)], "DUT", "y")
+        overlay = hv.NdOverlay({"box1": box1, "box2": box2}).opts(
+            hv.opts.BoxWhisker(show_legend=True)
+        )
+        plot = bokeh_renderer.get_plot(overlay)
+        assert len(plot.state.legend) == 1
+        legend_items = plot.state.legend[0].items
+        assert [item.label.value for item in legend_items] == ["box1", "box2"]
+        # Each legend entry should include both box halves and whiskers (not only the top VBar)
+        assert all(len(item.renderers) > 1 for item in legend_items)
